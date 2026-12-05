@@ -4,6 +4,7 @@ import { connect } from "./demo-accounts.mjs";
 export const uuid =
   /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 export const mediaUrl = (id) => "/api/demo/media/" + id;
+export const previewUrl = (id) => "/api/demo/preview/" + id;
 export const postFields =
   "p.id, p.author_id, p.title, p.description, p.price_vnd, p.auto_cycle, p.status, p.withdrawn_at, p.moderation_state, p.published_at, p.view_count, p.created_at";
 
@@ -97,7 +98,8 @@ export async function postMedia(post, caller) {
       }) => {
         const locked = !full && purpose !== "PROMO";
         const premium = Number(post.price_vnd) > 0 && purpose === "FULL";
-        const previewSource = previewAvailable && (locked || (premium && kind === "VIDEO")) ? "/api/demo/preview/" + id : null;
+        const previewSource = previewAvailable || originalAvailable ? previewUrl(id) : null;
+        const canReadOriginal = !locked && (purpose !== "PROMO" || post.author_id === caller?.id);
         return {
           id,
           filename,
@@ -107,9 +109,9 @@ export async function postMedia(post, caller) {
           premium,
           locked,
           originalAvailable,
-          previewUrl: locked ? previewSource : null,
+          previewUrl: previewSource,
           clipUrl: kind === "VIDEO" ? previewSource : null,
-          url: originalAvailable && !locked ? mediaUrl(id) : null,
+          url: originalAvailable && canReadOriginal ? mediaUrl(id) : null,
         };
       },
   );

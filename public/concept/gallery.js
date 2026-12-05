@@ -8,30 +8,22 @@ export function galleryCycleItems(media) {
   );
 }
 
-export function galleryFrame(media, i, { empty, esc, kindNames }) {
+export function galleryFrame(media, i, { empty, esc, kindNames, showOriginal }) {
   if (!media.length) return empty("Chưa có tệp để hiển thị.");
   const m = media[i];
   let view = "<span>Tệp hiện không khả dụng</span>";
-  const source = m.url || m.previewUrl;
+  const original = Boolean(m.url && (!m.previewUrl || (showOriginal ?? m.premium)));
+  const source = original ? m.url : m.previewUrl;
   if (source && m.kind === "VIDEO")
-    view = `<video src="${esc(source)}" controls ${m.locked ? 'controlslist="nodownload"' : ""} playsinline preload="metadata"></video>`;
-  else if (source && m.kind === "IMAGE") {
-    const image = `<img src="${esc(source)}" alt="${esc(m.filename)}">`;
-    view = m.locked
-      ? `<div class="premium-preview-photo">${image}<div class="premium-preview-corner"><img src="${esc(source)}" alt="" aria-hidden="true"><span>PCK Xem trước</span></div></div>`
-      : image;
-  } else if (m.locked && m.originalAvailable)
-    view = "<strong>Chưa có bản xem trước cho tệp Premium</strong>";
-  const state = !m.originalAvailable
-    ? "Tệp gốc hiện không khả dụng"
-    : m.locked
-      ? m.previewUrl
-        ? "Bản xem trước Premium"
-        : "Tệp Premium chưa mở"
-      : m.premium
-        ? "Premium | Đã mở quyền"
-        : "Tệp công khai";
-  const downloadStyle = media.some((file) => file.locked) ? "light" : "primary";
+    view = `<video src="${esc(source)}" controls ${original ? "" : 'controlslist="nodownload"'} playsinline preload="metadata"></video>`;
+  else if (source && m.kind === "IMAGE")
+    view = `<img src="${esc(source)}" alt="${esc(m.filename)}" ${original ? "" : 'draggable="false"'}>`;
+  const state = original ? "Bản gốc" : source
+    ? (m.locked ? "Bản xem trước Premium" : "Bản xem trước có watermark")
+    : "Tệp hiện không khả dụng";
+  const toggle = m.url && m.previewUrl
+    ? `<button type="button" class="btn light" data-gallery-original="${!original}">${original ? "Bản xem trước" : "Xem bản gốc"}</button>`
+    : "";
   const arrows =
     media.length > 1
       ? [
@@ -44,7 +36,10 @@ export function galleryFrame(media, i, { empty, esc, kindNames }) {
           )
           .join("")
       : "";
-  return `<div class="gallery-player"><div class="preview media-stage">${view}</div>${arrows}</div><div class="detail-file"><div><span>Tệp ${i + 1}/${media.length} | ${kindNames[m.kind] || "Tệp"}</span><strong>${esc(m.filename)}</strong><span>${state}</span></div>${m.url ? `<a class="btn ${downloadStyle}" href="${esc(m.url)}" download="${esc(m.filename)}">Tải bản gốc</a>` : ""}</div>`;
+  return `<div class="gallery-player"><div class="preview media-stage">${view}</div>${arrows}</div>
+    <div class="detail-file"><div><span>Tệp ${i + 1}/${media.length} | ${kindNames[m.kind] || "Tệp"}</span>
+    <strong>${esc(m.filename)}</strong><span>${state}</span></div>
+    <div class="button-row">${toggle}${m.url ? `<a class="btn primary" href="${esc(m.url)}" download="${esc(m.filename)}">Tải bản gốc</a>` : ""}</div></div>`;
 }
 
 export function galleryStrip(media, selected, { esc, kindNames, autoCycle }) {

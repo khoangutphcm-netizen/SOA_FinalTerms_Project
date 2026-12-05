@@ -57,6 +57,11 @@ async function saveUpload(
   userId,
   { title, description, genreId, price, autoCycle, files, draftId, revision },
 ) {
+  for (const file of files) {
+    if (file.id) continue;
+    const video = file.extension === "mp4";
+    file.previewBytes = await makePreview(file.bytes, video, video && file.premium ? file.previewStart : 0, userId);
+  }
   const client = connect("CONTENT");
   try {
     await client.connect();
@@ -135,30 +140,23 @@ async function saveUpload(
         : file.extension === "mp4";
       const start = video && file.premium ? file.previewStart : 0;
       const original = existing?.original_key ?? "neon/" + randomUUID() + "." + file.extension;
-      let preview = null;
-      let previewBytes;
-      if (file.premium) {
-        if (existing?.preview_present && existing.preview_start_seconds === start) {
-          preview = existing.preview_key;
-        } else {
-          const bytes = existing
-            ? (await client.query(
-                "SELECT body FROM public.asset_blobs WHERE asset_id=$1 AND variant='ORIGINAL'",
-                [file.id],
-              )).rows[0].body
-            : file.bytes;
-          previewBytes = await makePreview(bytes, video, start);
-          preview = "neon/" + randomUUID() + (video ? ".mp4" : ".jpg");
+      let previewBytes = file.previewBytes;
+      let preview = existing?.preview_key;
+      if (!existing?.preview_present || existing.preview_start_seconds !== start) {
+        if (existing) {
+          const { rows: [blob] } = await client.query(
+            "SELECT body FROM public.asset_blobs WHERE asset_id=$1 AND variant='ORIGINAL' AND object_key=$2",
+            [file.id, original],
+          );
+          previewBytes = await makePreview(blob.body, video, start, userId);
         }
+        preview = "neon/" + randomUUID() + (video ? ".mp4" : ".jpg");
       }
       let assetId = file.id;
       if (file.id) {
         await client.query(
           "UPDATE public.assets SET position=$2,purpose=$3,preview_key=$4,preview_start_seconds=$5 WHERE id=$1",
           [file.id, index + 1, purpose, preview, start],
-        );
-        if (!preview) await client.query(
-          "DELETE FROM public.asset_blobs WHERE asset_id=$1 AND variant='PREVIEW'", [assetId],
         );
       } else {
         const {
@@ -180,13 +178,16 @@ async function saveUpload(
         );
         assetId = asset.id;
         await client.query(
-          "INSERT INTO public.asset_blobs (asset_id,variant,object_key,body) VALUES ($1,'ORIGINAL',$2,$3)",
+          `INSERT INTO public.asset_blobs (asset_id,variant,object_key,body)
+           VALUES ($1,'ORIGINAL',$2,$3)`,
           [assetId, original, file.bytes],
         );
       }
       if (previewBytes) await client.query(
-        `INSERT INTO public.asset_blobs (asset_id,variant,object_key,body) VALUES ($1,'PREVIEW',$2,$3)
-         ON CONFLICT (asset_id,variant) DO UPDATE SET object_key=excluded.object_key,body=excluded.body,thumbnail=NULL`,
+        `INSERT INTO public.asset_blobs (asset_id,variant,object_key,body)
+         VALUES ($1,'PREVIEW',$2,$3)
+         ON CONFLICT (asset_id,variant) DO UPDATE SET object_key=excluded.object_key,
+           body=excluded.body,thumbnail=NULL`,
         [assetId, preview, previewBytes],
       );
       assetIds.push(assetId);

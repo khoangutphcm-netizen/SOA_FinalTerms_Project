@@ -184,7 +184,7 @@ export function revenueResults(
           .map((post) => {
             const latest = reportDate.format(new Date(post.lastSoldAt));
             const thumb = `<span class="revenue-thumb" aria-hidden="true">
-            ${post.cover_id ? `<img src="/api/demo/media/${encodeURIComponent(post.cover_id)}?thumbnail=1" alt="" loading="lazy">` : ""}
+            ${post.cover_id ? `<img src="/api/demo/preview/${encodeURIComponent(post.cover_id)}?thumbnail=1" alt="" loading="lazy">` : ""}
             ${post.cover_kind === "VIDEO" ? '<span class="revenue-video">Video</span>' : ""}
           </span>`;
             const title = `<span class="revenue-work-title">${esc(post.title)}</span>`;
@@ -231,7 +231,7 @@ export function purchaseLibrary(posts, esc, postLink) {
       const purchase = post.purchase;
       const cover =
         purchase.canOpen && post.cover_id
-          ? `<img src="/api/demo/media/${encodeURIComponent(post.cover_id)}?thumbnail=1" alt="" loading="lazy">`
+          ? `<img src="/api/demo/preview/${encodeURIComponent(post.cover_id)}?thumbnail=1" alt="" loading="lazy">`
           : "";
       return `<li class="purchase-row" data-purchase-title="${esc(searchText(post.title))}" data-download-state="${esc(purchase.downloadState)}" data-purchased-at="${new Date(purchase.purchasedAt).getTime()}" data-purchase-amount="${Number(purchase.amountVnd)}">
       <div class="purchase-cover"><span>Tác phẩm</span>${cover}</div><div>

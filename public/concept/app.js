@@ -160,7 +160,7 @@ function card(p, { quickSave = false, compact = false } = {}) {
       : types.map((k) => kindNames[k] || "Tệp");
   const cover =
     p.status === "PUBLISHED" && p.cover_id
-      ? "/api/demo/media/" + encodeURIComponent(p.cover_id)
+      ? "/api/demo/preview/" + encodeURIComponent(p.cover_id)
       : "";
   const video = cover && p.cover_kind === "VIDEO";
   const paid = Number(p.price_vnd) > 0;
@@ -253,7 +253,7 @@ function collectionCover(group) {
     covers.length
       ? `<div class="collection-cover-panes">${covers
           .map((id) => {
-            const source = "/api/demo/media/" + encodeURIComponent(id);
+            const source = "/api/demo/preview/" + encodeURIComponent(id);
             return `<span class="collection-cover-pane"><img src="${source}?thumbnail=1" data-fallback="${source}" alt="" loading="lazy"></span>`;
           })
           .join("")}</div>`
@@ -543,8 +543,8 @@ function publishedEditor({ post, media, genres: assigned }, genres) {
   <button class="btn dark">Lưu thay đổi</button><p role="status" class="muted"></p></form>`
   );
 }
-const galleryFrame = (media, i) =>
-  renderGalleryFrame(media, i, { empty, esc, kindNames });
+const galleryFrame = (media, i, showOriginal) =>
+  renderGalleryFrame(media, i, { empty, esc, kindNames, showOriginal });
 const galleryStrip = (media, selected) =>
   renderGalleryStrip(media, selected, {
     esc,
@@ -684,7 +684,7 @@ async function detail(id) {
  }`,
   };
 }
-function updateGallery(direction) {
+function updateGallery(direction, showOriginal) {
   const panel = document.querySelector("#post-media");
   if (!panel) return;
   const viewer = panel.querySelector("[data-gallery-view]");
@@ -694,7 +694,7 @@ function updateGallery(direction) {
       : empty("Chưa có tệp để hiển thị.");
     return;
   }
-  viewer.innerHTML = galleryFrame(currentMedia, galleryIndex);
+  viewer.innerHTML = galleryFrame(currentMedia, galleryIndex, showOriginal);
   panel.querySelectorAll("[data-media]").forEach((thumb) => {
     thumb.setAttribute(
       "aria-pressed",
@@ -734,7 +734,7 @@ function ownPostCards(posts, query = "") {
   return `<div class="own-post-grid">${posts
     .map((post) => {
       const cover = post.cover_id
-        ? "/api/demo/media/" + encodeURIComponent(post.cover_id)
+        ? "/api/demo/preview/" + encodeURIComponent(post.cover_id)
         : "";
       const media =
         cover && post.cover_kind === "VIDEO"
@@ -1320,6 +1320,12 @@ app.addEventListener("click", async (event) => {
     form.querySelector(selector)?.focus({ preventScroll: true });
     return;
   }
+  const mediaVariant = event.target.closest("[data-gallery-original]");
+  if (mediaVariant) {
+    updateGallery(undefined, mediaVariant.dataset.galleryOriginal === "true");
+    app.querySelector("[data-gallery-original]")?.focus({ preventScroll: true });
+    return;
+  }
   const arrow = event.target.closest("[data-gallery-step]");
   if (arrow && currentMedia.length > 1) {
     const direction = arrow.dataset.galleryStep;
@@ -1588,6 +1594,12 @@ app.addEventListener("drop", (event) => {
 app.addEventListener(
   "error",
   (event) => {
+    if (event.target.matches?.(".media-stage > :is(img, video)")) {
+      const message = document.createElement("span");
+      message.textContent = "Không tải được tệp. Hãy thử lại.";
+      event.target.replaceWith(message);
+      return;
+    }
     if (
       event.target.matches?.(".purchase-cover img, .admin-post-preview img")
     ) {

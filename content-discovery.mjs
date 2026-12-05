@@ -1,4 +1,5 @@
-import { makeThumbnail } from "./media-preview.mjs";
+import { randomUUID } from "node:crypto";
+import { makePreview, makeThumbnail, queueMediaJob } from "./media-preview.mjs";
 import { byteRange, rangeHeaders } from "./media-range.mjs";
 import {
   uuid,
@@ -62,27 +63,60 @@ export async function catalog(search, { authorId = null, limit = 25, start } = {
   );
 }
 
-export async function sendMedia(req, res, id, caller, preview = false, thumbnail = false) {
-  const variant = preview ? "PREVIEW" : "ORIGINAL";
-  const [asset] = await query(
+async function preparePreview(id, asset, authorId) {
+  await queueMediaJob("preview:" + id + ":" + asset.original_key + ":" + asset.preview_start_seconds, async () => {
+    const [blob] = await query("CONTENT",
+      "SELECT body FROM public.asset_blobs WHERE asset_id=$1 AND variant='ORIGINAL' AND object_key=$2",
+      [id, asset.original_key]);
+    if (!blob) throw problem(404, "Tệp gốc hiện không khả dụng.");
+    const video = asset.mime_type === "video/mp4";
+    const preview = await makePreview(blob.body, video, asset.preview_start_seconds, authorId);
+    const key = "neon/" + randomUUID() + (video ? ".mp4" : ".jpg");
+    await query("CONTENT",
+      `WITH updated AS (
+         UPDATE public.assets SET preview_key=$3
+         WHERE id=$1 AND original_key=$2 AND preview_key IS NOT DISTINCT FROM $4
+           AND preview_start_seconds=$6 AND status='READY' RETURNING id
+       )
+       INSERT INTO public.asset_blobs (asset_id,variant,object_key,body)
+       SELECT id,'PREVIEW',$3,$5 FROM updated
+       ON CONFLICT (asset_id,variant) DO UPDATE SET object_key=excluded.object_key,
+         body=excluded.body,thumbnail=NULL`,
+      [id, asset.original_key, key, asset.preview_key, preview, asset.preview_start_seconds]);
+  });
+}
+
+function getAsset(id, variant, thumbnail) {
+  return query(
     "CONTENT",
-    `SELECT a.post_id,a.purpose,f.mime_type,b.object_key,octet_length(b.body) AS size,
+    `SELECT a.post_id,a.purpose,a.original_key,a.preview_key,a.preview_start_seconds,
+      f.mime_type,b.object_key,octet_length(b.body) AS size,
       CASE WHEN $3 THEN b.thumbnail END AS thumbnail
     FROM public.assets a JOIN public.asset_formats f ON f.id=a.format_id
-    JOIN public.asset_blobs b ON b.asset_id=a.id AND b.variant=$2
+    LEFT JOIN public.asset_blobs b ON b.asset_id=a.id AND b.variant=$2
       AND b.object_key=CASE WHEN $2='PREVIEW' THEN a.preview_key ELSE a.original_key END
     WHERE a.id=$1 AND a.status='READY'`,
     [id, variant, thumbnail],
   );
+}
+
+export async function sendMedia(req, res, id, caller, preview = false, thumbnail = false) {
+  const variant = preview ? "PREVIEW" : "ORIGINAL";
+  let [asset] = await getAsset(id, variant, thumbnail);
   if (!asset) throw problem(404, "Tệp hiện không khả dụng.");
   const post = await postById(asset.post_id, caller);
-  if (preview && (asset.purpose !== "FULL" || Number(post.price_vnd) <= 0))
-    throw problem(404, "Không có bản xem trước.");
-  if (!preview && asset.purpose !== "PROMO" && !(await hasFull(post, caller)))
-    throw problem(403, "Bạn chưa có quyền xem tệp.");
+  if (!preview) {
+    const allowed = asset.purpose === "PROMO" ? post.author_id === caller?.id : await hasFull(post, caller);
+    if (!allowed) throw problem(403, "Bạn chưa có quyền xem tệp gốc.");
+  }
   const mime = preview && asset.mime_type !== "video/mp4" ? "image/jpeg" : asset.mime_type;
-  if (!["image/jpeg", "image/png", "video/mp4"].includes(mime))
+  if (!["image/jpeg", "image/png", "video/mp4"].includes(asset.mime_type))
     throw problem(415, "Tệp không được hỗ trợ.");
+  if (preview && !asset.object_key) {
+    await preparePreview(id, asset, post.author_id);
+    [asset] = await getAsset(id, variant, thumbnail);
+  }
+  if (!asset?.object_key) throw problem(404, "Tệp hiện không khả dụng.");
 
   const key = [id, variant, asset.object_key];
   async function load(range) {
@@ -96,6 +130,7 @@ export async function sendMedia(req, res, id, caller, preview = false, thumbnail
   const headers = {
     "Cache-Control": "private, no-store",
     "X-Content-Type-Options": "nosniff",
+    "Cross-Origin-Resource-Policy": "same-origin",
   };
   if (thumbnail) {
     let image = asset.thumbnail;

@@ -1232,22 +1232,6 @@ textarea {
   place-items: center;
   background: #1d251f;
 }
-.media-stage:has(.premium-preview-photo) {
-  container-type: inline-size;
-}
-.premium-preview-photo {
-  position: relative;
-  max-width: 100%;
-  overflow: hidden;
-}
-.premium-preview-photo > img {
-  display: block;
-  width: auto;
-  height: auto;
-  max-width: 100%;
-  max-height: 75cqw;
-  object-fit: contain;
-}
 .force-login-link {
   display: inline-grid;
   place-items: center;
@@ -1269,34 +1253,9 @@ textarea {
   outline: 2px solid #79942a;
   outline-offset: 3px;
 }
-.premium-preview-corner {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  grid-template-columns: 58% 42%;
-  grid-template-rows: 42% 58%;
-  align-items: center;
-  justify-items: center;
-  color: #fff;
-  font-size: clamp(12px, 3cqw, 20px);
-  font-weight: 750;
-  text-align: center;
-  text-shadow: 0 1px 4px #000;
-  clip-path: polygon(33.333% 0, 100% 0, 100% 100%);
-  pointer-events: none;
-}
-.premium-preview-corner > img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: fill;
-  filter: blur(18px) brightness(0.73);
-}
-.premium-preview-corner > span {
-  position: relative;
-  grid-column: 2;
-  grid-row: 1;
+.media-stage > span {
+  color: white;
+  padding: 16px;
 }
 .media-stage > img,
 .media-stage > video {
@@ -3277,7 +3236,7 @@ dialog .accent {
   justify-content: space-between;
   margin: 12px 0;
 }
-.detail-file div {
+.detail-file > div:first-child {
   display: grid;
   gap: 3px;
   min-width: 0;

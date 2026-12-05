@@ -23,7 +23,7 @@ async function transform(bytes, video, { start, args, cwd, timeout, maxBuffer })
   try {
     await once(input, "listening");
     const { stdout } = await run(process.env.PCK_FFMPEG_PATH || "ffmpeg", [
-      "-nostdin", "-v", "error", "-protocol_whitelist", "http,tcp",
+      "-nostdin", "-v", "error", "-filter_threads", "1", "-protocol_whitelist", "http,tcp",
       ...(start ? ["-ss", String(start)] : []),
       ...(video ? ["-f", "mov", "-enable_drefs", "0"] : ["-f", "image2pipe"]),
       "-i", `http://127.0.0.1:${input.address().port}${path}`,
@@ -38,17 +38,24 @@ async function transform(bytes, video, { start, args, cwd, timeout, maxBuffer })
   }
 }
 
-const thumbnailJobs = new Map();
-const thumbnailWorkers = [Promise.resolve(), Promise.resolve()];
-let nextThumbnailWorker = 0;
+const mediaJobs = new Map();
+const mediaWorkers = [Promise.resolve(), Promise.resolve()];
+let nextWorker = 0;
+
+export function queueMediaJob(key, work) {
+  const pending = mediaJobs.get(key);
+  if (pending) return pending;
+  if (mediaJobs.size >= 24) throw processError(503, "Đang xử lý bản xem trước. Hãy thử lại.");
+  const worker = nextWorker;
+  nextWorker = (worker + 1) % mediaWorkers.length;
+  const job = mediaWorkers[worker].then(work).finally(() => mediaJobs.delete(key));
+  mediaJobs.set(key, job);
+  mediaWorkers[worker] = job.catch(() => {});
+  return job;
+}
 
 export function makeThumbnail(key, load, video) {
-  const pending = thumbnailJobs.get(key);
-  if (pending) return pending;
-  if (thumbnailJobs.size >= 24) throw processError(503, "Đang tạo ảnh thu nhỏ. Hãy thử lại.");
-  const worker = nextThumbnailWorker;
-  nextThumbnailWorker = (worker + 1) % thumbnailWorkers.length;
-  const job = thumbnailWorkers[worker].then(async () => {
+  return queueMediaJob("thumbnail:" + key, async () => {
     const bytes = await load();
     return transform(bytes, video, {
       timeout: 10000, maxBuffer: 1024 * 1024,
@@ -56,27 +63,25 @@ export function makeThumbnail(key, load, video) {
         "-vf", "scale='min(360,iw)':'min(240,ih)':force_original_aspect_ratio=decrease,setsar=1",
         "-c:v", "mjpeg", "-q:v", "5", "-f", "image2pipe"],
     });
-  }).finally(() => thumbnailJobs.delete(key));
-  thumbnailJobs.set(key, job);
-  thumbnailWorkers[worker] = job.catch(() => {});
-  return job;
+  });
 }
 
-export async function makePreview(bytes, video, start) {
+export async function makePreview(bytes, video, start, creatorId) {
   const windows = process.platform === "win32";
   const cwd = process.env.PCK_PREVIEW_FONT_DIR ||
     (windows ? (process.env.SystemRoot || "C:\\Windows") + "\\Fonts" : "/usr/share/fonts/truetype/dejavu");
   const font = process.env.PCK_PREVIEW_FONT_FILE || (windows ? "arial.ttf" : "DejaVuSans.ttf");
   if (!/^[\w.-]+$/.test(font)) throw processError(503, "Tên phông chữ tạo bản xem trước không hợp lệ.");
   const size = video ? 480 : 640;
+  const label = creatorId ? "PCK " + creatorId.slice(-8) : "PCK PREVIEW";
   const filter =
-    `scale='min(${size},iw)':'min(${size},ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,` +
-    `drawtext=fontfile=${font}:text='PCK PREVIEW':fontsize=h/12:fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=6:x=(w-tw)/2:y=(h-th)/2`;
+    `scale='max(2,min(${size},iw))':'max(2,min(${size},ih))':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,` +
+    `drawtext=fontfile=${font}:text='${label}':fontsize='max(2,min(w/14,h/10))':fontcolor=white@0.72:borderw=1:bordercolor=black@0.55:x=(w-tw)/2:y=(h-th)/2`;
   try {
     return await transform(bytes, video, {
       start, cwd, timeout: 20000, maxBuffer: 10 * 1024 * 1024,
       args: ["-vf", filter, ...(video
-        ? ["-t", "10", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+        ? ["-t", "10", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-threads", "2",
           "-movflags", "+frag_keyframe+empty_moov+default_base_moof", "-f", "mp4"]
         : ["-frames:v", "1", "-c:v", "mjpeg", "-q:v", "5", "-f", "image2pipe"])],
     });

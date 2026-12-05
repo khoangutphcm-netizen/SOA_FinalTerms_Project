@@ -71,7 +71,7 @@ export function createCollectionBuilder({
 
     function tile(post) {
       const media = post.cover_id
-        ? "/api/demo/media/" + encodeURIComponent(post.cover_id)
+        ? "/api/demo/preview/" + encodeURIComponent(post.cover_id)
         : "";
       const cover =
         media && post.cover_kind === "VIDEO" ? media + "?thumbnail=1" : media;

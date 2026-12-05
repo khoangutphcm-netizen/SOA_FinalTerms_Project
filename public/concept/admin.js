@@ -111,7 +111,7 @@ async function postsView(
     .map((post) => {
       const preview =
         post.cover_id && post.moderation_state !== "TAKEN_DOWN"
-          ? `<img alt="" loading="lazy" src="/api/demo/media/${encodeURIComponent(post.cover_id)}${post.cover_kind === "VIDEO" ? "?thumbnail=1" : ""}">`
+          ? `<img alt="" loading="lazy" src="/api/demo/preview/${encodeURIComponent(post.cover_id)}${post.cover_kind === "VIDEO" ? "?thumbnail=1" : ""}">`
           : "";
       return `<li><a class="admin-post-heading" href="${postLink(post)}"><span class="admin-post-preview"><span>-</span>${preview}</span>
       <span><strong>${esc(post.title)}</strong><small>${esc(postStatus(post))}</small></span></a>
