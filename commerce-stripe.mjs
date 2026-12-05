@@ -74,9 +74,10 @@ export async function handleStripeWebhook(payload, signature, credit, stripe = s
   if (
     !uuid.test(buyerId || "") ||
     !uuid.test(requestId || "") ||
+    typeof session.id !== "string" || !/^cs_test_[A-Za-z0-9_]+$/.test(session.id) ||
     session.currency !== "vnd" ||
     !validTopUpAmount(session.amount_total)
   )
     throw problem(400, "Giao dịch Stripe không hợp lệ.");
-  await credit(buyerId, session.amount_total, requestId);
+  await credit(buyerId, session.amount_total, requestId, session.id);
 }

@@ -18,11 +18,16 @@ export async function walletSummary(client, userId, includeHistory) {
   return { balanceVnd: Number(wallet?.balance_vnd ?? 0), history: wallet?.history ?? [] };
 }
 
-export function topUpWallet(client, userId, amount, requestId) {
-  return changeWallet(client, userId, amount, requestId);
+export function topUpWallet(client, userId, amount, requestId, stripeSessionId) {
+  return changeWallet(client, userId, amount, requestId, {
+    receiptProvider: stripeSessionId ? "STRIPE_TEST" : "PCK_TOP_UP_TEST",
+    providerReference: stripeSessionId || requestId,
+  });
 }
 
-export async function changeWallet(client, userId, amount, requestId, { actorId = null, expectedBalance } = {}) {
+export async function changeWallet(client, userId, amount, requestId, {
+  actorId = null, expectedBalance, receiptProvider, providerReference,
+} = {}) {
   const kind = actorId ? (amount < 0 ? "ADMIN_DEBIT" : "ADMIN_CREDIT") : "TOP_UP";
   await client.query("BEGIN");
   try {
@@ -37,6 +42,17 @@ export async function changeWallet(client, userId, amount, requestId, { actorId 
         (actorId && Number(existing.balance_after_vnd) !== expectedBalance + amount))) {
       throw problem(409, "Mã giao dịch đã được dùng cho một yêu cầu khác.");
     }
+    if (existing && receiptProvider) {
+      const { rows: [receipt] } = await client.query(
+        `SELECT r.provider,r.provider_reference FROM public.receipts r
+          JOIN public.wallet_entries w ON w.id=r.wallet_entry_id
+          WHERE w.user_id=$1 AND w.request_id=$2`,
+        [userId, requestId],
+      );
+      if (receipt && receipt.provider !== "LEGACY" &&
+          (receipt.provider !== receiptProvider || receipt.provider_reference !== providerReference))
+        throw problem(409, "Mã giao dịch đã được dùng cho một nguồn nạp khác.");
+    }
     const current = Number(wallet.balance_vnd);
     if (!existing && actorId && current !== expectedBalance)
       throw problem(409, "Số dư đã thay đổi. Hãy kiểm tra số dư mới rồi chỉnh lại.");
@@ -47,6 +63,11 @@ export async function changeWallet(client, userId, amount, requestId, { actorId 
       await client.query(
         `INSERT INTO public.wallet_entries (user_id,kind,amount_vnd,balance_after_vnd,request_id,actor_id)
           VALUES ($1,$2,$3,$4,$5,$6)`, [userId, kind, amount, balanceVnd, requestId, actorId],
+      );
+      if (receiptProvider) await client.query(
+        `INSERT INTO public.receipts (user_id,wallet_entry_id,provider,provider_reference,amount_vnd)
+          SELECT user_id,id,$3,$4,amount_vnd FROM public.wallet_entries WHERE user_id=$1 AND request_id=$2`,
+        [userId, requestId, receiptProvider, providerReference],
       );
     }
     await client.query("COMMIT");

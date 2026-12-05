@@ -10,23 +10,48 @@ function otpMac(userId, code) {
   if (!process.env.PCK_OTP_SECRET || process.env.PCK_OTP_SECRET.length < 32) throw otpError('Chưa cấu hình PCK_OTP_SECRET.', 503);
   return createHmac('sha256', process.env.PCK_OTP_SECRET).update(userId + ':' + code).digest();
 }
+export function smtpSettings() {
+  const {SMTP_URL, SMTP_HOST, SMTP_PORT, SMTP_SECURE, SMTP_USER, SMTP_PASSWORD, SMTP_FROM} = process.env;
+  if (SMTP_URL) {
+    try {
+      const url = new URL(SMTP_URL);
+      const user = decodeURIComponent(url.username);
+      const pass = decodeURIComponent(url.password);
+      if (['smtp:', 'smtps:'].includes(url.protocol) && url.hostname && user && pass) {
+        const secure = url.protocol === 'smtps:';
+        return {
+          from: SMTP_FROM || user,
+          options: {host:url.hostname, port:Number(url.port || (secure ? 465 : 587)), secure, auth:{user,pass}}
+        };
+      }
+    } catch {
+      // Keep credentials out of configuration errors.
+    }
+    throw otpError('SMTP_URL không hợp lệ.', 503);
+  }
+  if (!SMTP_HOST || !SMTP_USER || !SMTP_PASSWORD || !SMTP_FROM) throw otpError('Chưa cấu hình SMTP.', 503);
+  return {
+    from: SMTP_FROM,
+    options: {host:SMTP_HOST, port:Number(SMTP_PORT || 587), secure:SMTP_SECURE === '1', auth:{user:SMTP_USER,pass:SMTP_PASSWORD}}
+  };
+}
 async function issueOtp(query, email) {
   const [user] = await query("SELECT id FROM public.users WHERE email_normalized=$1 AND status='PENDING_VERIFICATION' FOR UPDATE", [email]);
   if (!user) return;
   const [recent] = await query("SELECT created_at > now()-interval '60 seconds' AS recent FROM public.verification_challenges WHERE user_id=$1 AND purpose='VERIFY_EMAIL' ORDER BY created_at DESC LIMIT 1", [user.id]);
   if (recent?.recent) throw otpError('Hãy đợi 60 giây trước khi gửi lại mã.', 429);
-  if (!process.env.SMTP_HOST || !process.env.SMTP_USER || !process.env.SMTP_PASSWORD || !process.env.SMTP_FROM) throw otpError('Chưa cấu hình SMTP.', 503);
+  const smtp = smtpSettings();
   const code = String(randomInt(1000000)).padStart(6, '0');
   await query("UPDATE public.verification_challenges SET revoked_at=now() WHERE user_id=$1 AND purpose='VERIFY_EMAIL' AND consumed_at IS NULL AND revoked_at IS NULL", [user.id]);
   const [challenge] = await query("INSERT INTO public.verification_challenges (user_id,purpose,target_email,code_mac,expires_at) VALUES ($1,'VERIFY_EMAIL',$2,$3,now()+interval '10 minutes') RETURNING id", [user.id,email,otpMac(user.id,code)]);
-  return {id:challenge.id,email,code};
+  return {id:challenge.id,email,code,smtp};
 }
 async function sendOtp(query, challenge) {
   if (!challenge) return;
-  const {id,email,code} = challenge;
-  const transport = nodemailer.createTransport({host:process.env.SMTP_HOST, port:Number(process.env.SMTP_PORT || 587), secure:process.env.SMTP_SECURE === '1', requireTLS:true, auth:{user:process.env.SMTP_USER,pass:process.env.SMTP_PASSWORD}, connectionTimeout:10000, greetingTimeout:10000, socketTimeout:10000});
+  const {id,email,code,smtp} = challenge;
+  const transport = nodemailer.createTransport({...smtp.options, requireTLS:true, connectionTimeout:10000, greetingTimeout:10000, socketTimeout:10000});
   try { await transport.sendMail({
-    from:process.env.SMTP_FROM,
+    from:smtp.from,
     to:email,
     subject:'Mã xác minh PCK',
     text:`Mã xác minh PCK của bạn là ${code}. Mã có hiệu lực trong 10 phút. Nếu bạn không yêu cầu mã này, hãy bỏ qua email.`,

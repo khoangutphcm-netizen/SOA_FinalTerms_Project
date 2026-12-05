@@ -11,6 +11,62 @@ const date = (value) =>
       })
     : "-";
 
+const receiptEmailState = {
+  PENDING: "Chờ gửi email",
+  SENT: "Đã gửi email",
+  FAILED: "Gửi email thất bại",
+  NO_EMAIL: "Chưa có email đã xác minh",
+  HISTORICAL: "Biên nhận đối chiếu lịch sử",
+};
+const receiptMethods = {
+  STRIPE_TEST: "Stripe Sandbox",
+  PCK_WALLET_TEST: "Ví PCK demo",
+  PCK_TOP_UP_TEST: "Nạp thử PCK",
+  LEGACY: "Giao dịch lịch sử",
+};
+
+export async function receiptsPage({ api, esc }, params, admin = false) {
+  const q = (params.get("q") || "").slice(0, 120);
+  const route = admin ? "admin/receipts" : "account/receipts";
+  const endpoint = admin ? "admin-receipts" : "receipts";
+  const { receipts, page, hasNext } = await api(endpoint + "?" + new URLSearchParams({
+    q, page: params.get("page") || "1",
+  }));
+  const pageLink = (number) => "#" + route + "?" + new URLSearchParams({ q, page: number });
+  const items = receipts.map((entry) => {
+    const retry = ["FAILED", "NO_EMAIL"].includes(entry.email_state);
+    return `<li class="surface receipt-record">
+      <div class="receipt-record-heading"><div><h3>${entry.order_id ? "Mua tác phẩm" : "Nạp ví"}</h3>
+      <p class="muted">${esc(receiptMethods[entry.provider])} · ${esc(date(entry.issued_at))}</p></div>
+      <strong>${money(entry.amount_vnd)}</strong></div>
+      ${entry.post_title ? `<p>${esc(entry.post_title)}</p>` : ""}
+      <details><summary>Mã biên nhận và đối chiếu</summary>
+      <dl><dt>Mã biên nhận</dt><dd>${esc(entry.id)}</dd>
+      <dt>${entry.order_id ? "Mã đơn" : "Mã giao dịch ví"}</dt><dd>${esc(entry.order_id || entry.wallet_entry_id)}</dd>
+      ${entry.provider_reference ? `<dt>Tham chiếu thanh toán</dt><dd>${esc(entry.provider_reference)}</dd>` : ""}
+      ${admin ? `<dt>Mã người dùng</dt><dd>${esc(entry.user_id)}</dd>` : ""}
+      ${entry.recipient_email ? `<dt>Email nhận</dt><dd>${esc(entry.recipient_email)}</dd>` : ""}
+      ${entry.sent_at ? `<dt>Thời điểm gửi</dt><dd>${esc(date(entry.sent_at))}</dd>` : ""}
+      </dl></details>
+      <div class="receipt-record-footer"><span>${esc(receiptEmailState[entry.email_state])}</span>
+      ${retry ? `<form data-receipt-retry="${esc(entry.id)}" data-receipt-endpoint="${endpoint}">
+        <button class="btn light" type="submit">Gửi lại email</button><p role="status"></p></form>` : ""}</div>
+      </li>`;
+  }).join("");
+  return `<section aria-label="Biên nhận giao dịch">
+    <form class="surface receipt-search" data-receipt-search="${route}" role="search">
+      <label>Tìm biên nhận<input name="q" type="search" maxlength="120" value="${esc(q)}"
+        placeholder="${admin ? "Mã giao dịch, người dùng hoặc email" : "Mã giao dịch hoặc tên tác phẩm"}"></label>
+      <button class="btn dark" type="submit">Tìm</button>
+    </form>
+    ${items ? `<ul class="receipt-list">${items}</ul>` : '<p class="muted">Không có biên nhận phù hợp.</p>'}
+    ${page > 1 || hasNext ? `<nav class="admin-account-pager" aria-label="Trang biên nhận">
+      ${page > 1 ? `<a class="btn light" href="${esc(pageLink(page - 1))}">Trang trước</a>` : ""}
+      <span>Trang ${page}</span>
+      ${hasNext ? `<a class="btn light" href="${esc(pageLink(page + 1))}">Trang sau</a>` : ""}
+    </nav>` : ""}</section>`;
+}
+
 export function avatar({ id, alias, avatarVersion }, esc) {
   const initial = Array.from(String(alias || "P").trim())[0] || "P";
   return `<span class="user-avatar" aria-hidden="true"><span>${esc(initial.toLocaleUpperCase("vi"))}</span>

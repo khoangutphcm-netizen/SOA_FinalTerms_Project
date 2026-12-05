@@ -44,6 +44,31 @@ test('resend commits before SMTP and keeps the code out of storage', async () =>
   } finally { nodemailer.createTransport = original; }
 });
 
+test('SMTP URL supplies credentials and a default sender', async (t) => {
+  t.mock.method(nodemailer, 'createTransport', (options) => {
+    assert.equal(options.host, 'smtp.example.test');
+    assert.equal(options.port, 465);
+    assert.equal(options.secure, true);
+    assert.equal(options.requireTLS, true);
+    assert.deepEqual(options.auth, {user:'sender@example.test',pass:'test@secret'});
+    return {
+      async sendMail({from}) { assert.equal(from, 'sender@example.test'); },
+      close() {}
+    };
+  });
+  const previousUrl = process.env.SMTP_URL;
+  const previousFrom = process.env.SMTP_FROM;
+  process.env.SMTP_URL = 'smtps://sender%40example.test:test%40secret@smtp.example.test:465';
+  delete process.env.SMTP_FROM;
+  try {
+    await identity.resend(queriesForResend([]), {email:'test@example.test'});
+  } finally {
+    if (previousUrl === undefined) delete process.env.SMTP_URL;
+    else process.env.SMTP_URL = previousUrl;
+    process.env.SMTP_FROM = previousFrom;
+  }
+});
+
 test('expired and unavailable challenges cannot activate a user', async () => {
   for (const challenge of [null, {id:'challenge-id',user_id:'user-id',valid:false}]) {
     const events = [];

@@ -7,7 +7,7 @@ export async function testPurchase(id, caller, expectedPrice) {
       const {
         rows: [post],
       } = await content.query(
-        "SELECT author_id, price_vnd FROM public.posts WHERE id=$1 AND status='PUBLISHED' FOR SHARE",
+        "SELECT author_id,title,price_vnd FROM public.posts WHERE id=$1 AND status='PUBLISHED' FOR SHARE",
         [id],
       );
       if (!post) throw problem(409, "Tác phẩm hiện không mở bán.");
@@ -34,6 +34,7 @@ export async function testPurchase(id, caller, expectedPrice) {
           postId: id,
           price: expectedPrice,
           authorId: post.author_id,
+          title: post.title.slice(0, 140),
         });
       } catch (error) {
         if (error.status === 503) return { status: "VERIFYING" };

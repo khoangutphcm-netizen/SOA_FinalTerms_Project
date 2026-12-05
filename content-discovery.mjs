@@ -1,4 +1,4 @@
-import { makeThumbnail } from "./media-preview.mjs";
+import { createPreviewKey, isCurrentVideoPreview, makePreview, makeThumbnail } from "./media-preview.mjs";
 import { byteRange, rangeHeaders } from "./media-range.mjs";
 import {
   uuid,
@@ -62,11 +62,37 @@ export async function catalog(search, { authorId = null, limit = 25, start } = {
   );
 }
 
+const previewRepairs = new Map();
+
+async function regenerateVideoPreview(id, asset) {
+  const [original] = await query("CONTENT",
+    `SELECT body FROM public.asset_blobs
+     WHERE asset_id=$1 AND variant='ORIGINAL' AND object_key=$2`,
+    [id, asset.original_key]);
+  if (!original) throw problem(404, "Không tìm thấy video gốc để tạo bản xem trước.");
+  const body = await makePreview(original.body, true, asset.preview_start_seconds);
+  const [preview] = await query("CONTENT",
+    `WITH changed AS (
+       UPDATE public.assets SET preview_key=$4
+        WHERE id=$1 AND preview_key=$2 AND original_key=$3
+          AND status='READY' AND purpose='FULL'
+          AND preview_start_seconds IS NOT DISTINCT FROM $6
+        RETURNING id
+     )
+     UPDATE public.asset_blobs b SET object_key=$4,body=$5,thumbnail=NULL
+       FROM changed
+      WHERE b.asset_id=changed.id AND b.variant='PREVIEW' AND b.object_key=$2
+      RETURNING b.object_key,octet_length(b.body) AS size`,
+    [id, asset.object_key, asset.original_key, createPreviewKey(true), body, asset.preview_start_seconds]);
+  return preview;
+}
+
 export async function sendMedia(req, res, id, caller, preview = false, thumbnail = false) {
   const variant = preview ? "PREVIEW" : "ORIGINAL";
-  const [asset] = await query(
+  let [asset] = await query(
     "CONTENT",
-    `SELECT a.post_id,a.purpose,f.mime_type,b.object_key,octet_length(b.body) AS size,
+    `SELECT a.post_id,a.purpose,a.original_key,a.preview_start_seconds,
+      f.mime_type,b.object_key,octet_length(b.body) AS size,
       CASE WHEN $3 THEN b.thumbnail END AS thumbnail
     FROM public.assets a JOIN public.asset_formats f ON f.id=a.format_id
     JOIN public.asset_blobs b ON b.asset_id=a.id AND b.variant=$2
@@ -83,6 +109,19 @@ export async function sendMedia(req, res, id, caller, preview = false, thumbnail
   const mime = preview && asset.mime_type !== "video/mp4" ? "image/jpeg" : asset.mime_type;
   if (!["image/jpeg", "image/png", "video/mp4"].includes(mime))
     throw problem(415, "Tệp không được hỗ trợ.");
+
+  if (preview && !thumbnail && mime === "video/mp4" && !isCurrentVideoPreview(asset.object_key)) {
+    const oldKey = asset.object_key;
+    let repair = previewRepairs.get(oldKey);
+    if (!repair) {
+      if (previewRepairs.size >= 2) throw problem(503, "Đang tạo bản xem trước. Hãy thử lại.");
+      repair = regenerateVideoPreview(id, asset).finally(() => previewRepairs.delete(oldKey));
+      previewRepairs.set(oldKey, repair);
+    }
+    const current = await repair;
+    if (!current) throw problem(409, "Bản xem trước vừa thay đổi. Hãy thử lại.");
+    asset = { ...asset, ...current };
+  }
 
   const key = [id, variant, asset.object_key];
   async function load(range) {

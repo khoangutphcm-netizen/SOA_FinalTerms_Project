@@ -1,4 +1,4 @@
-import { avatar, money } from "./account-extras.js";
+import { avatar, money, receiptsPage } from "./account-extras.js";
 
 const roles = { USER: "Người dùng", ADMIN: "Quản trị viên" };
 const statuses = {
@@ -156,7 +156,7 @@ export async function admin(
       "Đăng nhập bằng tài khoản quản trị viên.",
       link("Tài khoản", "#account"),
     );
-  const data = ["accounts", "posts"].includes(tab) ? null : await api("admin");
+  const data = ["accounts", "posts", "receipts"].includes(tab) ? null : await api("admin");
   const list = (rows, format, msg) =>
     rows.length
       ? `<ul class="real-list surface">${rows.map(format).join("")}</ul>`
@@ -175,6 +175,7 @@ export async function admin(
     .join("")}</fieldset>
   <button class="btn dark">${event.id ? "Lưu sự kiện" : "Tạo sự kiện"}</button><p role="status"></p></form>`;
   const views = {
+    receipts: () => receiptsPage({ api, esc }, params, true),
     accounts: () => accountsView({ api, esc, empty, button, link }, params),
     overview: () =>
       `<div class="stats admin-overview-stats">${[
@@ -215,6 +216,7 @@ export async function admin(
   const tabs = [
     ["overview", "Tổng quan"],
     ["accounts", "Tài khoản"],
+    ["receipts", "Biên nhận"],
     ["posts", "Tác phẩm"],
     ["genres", "Thể loại"],
     ["events", "Sự kiện"],

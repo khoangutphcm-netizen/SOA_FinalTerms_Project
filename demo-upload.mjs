@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { connect } from "./demo-accounts.mjs";
 import { callService } from "./internal-services.mjs";
-import { makePreview } from "./media-preview.mjs";
+import { createPreviewKey, isCurrentVideoPreview, makePreview } from "./media-preview.mjs";
 import { originalExists, withDb } from "./content-shared.mjs";
 import { adminAccountMetrics } from "./content-admin.mjs";
 import { commerce } from "./commerce-client.mjs";
@@ -138,7 +138,8 @@ async function saveUpload(
       let preview = null;
       let previewBytes;
       if (file.premium) {
-        if (existing?.preview_present && existing.preview_start_seconds === start) {
+        if (existing?.preview_present && existing.preview_start_seconds === start &&
+            (!video || isCurrentVideoPreview(existing.preview_key))) {
           preview = existing.preview_key;
         } else {
           const bytes = existing
@@ -148,7 +149,7 @@ async function saveUpload(
               )).rows[0].body
             : file.bytes;
           previewBytes = await makePreview(bytes, video, start);
-          preview = "neon/" + randomUUID() + (video ? ".mp4" : ".jpg");
+          preview = createPreviewKey(video);
         }
       }
       let assetId = file.id;

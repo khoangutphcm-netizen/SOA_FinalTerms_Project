@@ -11,7 +11,7 @@ const buyerId = "70ca0000-0000-4000-8000-000000000001";
 const requestId = "70ca0000-0000-4000-8000-000000000002";
 const event = (overrides = {}) => ({
   type: "checkout.session.completed", livemode: false,
-  data: { object: { livemode: false, mode: "payment", payment_status: "paid",
+  data: { object: { id: "cs_test_receipt", livemode: false, mode: "payment", payment_status: "paid",
     amount_total: 50000, currency: "vnd", metadata: { buyerId, requestId }, ...overrides } },
 });
 function signed(value) {
@@ -22,7 +22,7 @@ function signed(value) {
 test("verified paid Stripe session credits the expected wallet", async () => {
   const calls = [];
   await handleStripeWebhook(...signed(event()), (...args) => calls.push(args), stripe);
-  assert.deepEqual(calls, [[buyerId, 50000, requestId]]);
+  assert.deepEqual(calls, [[buyerId, 50000, requestId, "cs_test_receipt"]]);
 });
 
 test("unpaid, invalid and unsigned events never credit a wallet", async () => {
@@ -39,6 +39,7 @@ test("unpaid, invalid and unsigned events never credit a wallet", async () => {
 test("replayed Stripe webhook credits the wallet only once", async () => {
   let balance = 0;
   let entry;
+  const receipts = [];
   const client = { async query(sql, params) {
     if (sql.startsWith("SELECT balance_vnd")) return { rows: [{ balance_vnd: balance }] };
     if (sql.startsWith("SELECT amount_vnd")) return { rows: entry ? [entry] : [] };
@@ -47,10 +48,12 @@ test("replayed Stripe webhook credits the wallet only once", async () => {
       const [, kind, amount_vnd, balance_after_vnd, , actor_id] = params;
       entry = { kind, amount_vnd, balance_after_vnd, actor_id };
     }
+    if (sql.includes("INSERT INTO public.receipts")) receipts.push(params);
     return { rows: [] };
   } };
-  const credit = (id, amount, request) => topUpWallet(client, id, amount, request);
+  const credit = (...args) => topUpWallet(client, ...args);
   await handleStripeWebhook(...signed(event()), credit, stripe);
   await handleStripeWebhook(...signed(event()), credit, stripe);
   assert.equal(balance, 50000);
+  assert.deepEqual(receipts, [[buyerId, requestId, "STRIPE_TEST", "cs_test_receipt"]]);
 });

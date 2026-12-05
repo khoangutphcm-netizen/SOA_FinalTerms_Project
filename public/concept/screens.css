@@ -1084,9 +1084,46 @@ textarea {
 }
 .premium-preview-photo {
   position: relative;
+  isolation: isolate;
   max-width: 100%;
   overflow: hidden;
 }
+.receipt-search {
+  display: flex;
+  align-items: end;
+  gap: 12px;
+  flex-wrap: wrap;
+  padding: 16px;
+  margin-bottom: 16px;
+}
+.receipt-search label { flex: 1 1 240px; }
+.receipt-list {
+  display: grid;
+  gap: 12px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+.receipt-record { padding: 16px; }
+.receipt-record-heading,
+.receipt-record-footer {
+  display: flex;
+  justify-content: space-between;
+  align-items: center;
+  flex-wrap: wrap;
+  gap: 12px;
+}
+.receipt-record h3,
+.receipt-record p { margin: 0; }
+.receipt-record details { margin: 10px 0; }
+.receipt-record summary { cursor: pointer; }
+.receipt-record dl { margin-bottom: 12px; }
+.receipt-record dt { font-weight: 650; }
+.receipt-record dd {
+  margin: 0 0 8px;
+  overflow-wrap: anywhere;
+}
+.receipt-record-footer { font-size: .9rem; }
 .premium-preview-photo > img {
   display: block;
   width: auto;
@@ -1094,6 +1131,18 @@ textarea {
   max-width: 100%;
   max-height: 75cqw;
   object-fit: contain;
+}
+[data-protected-preview],
+[data-protected-preview] img {
+  -webkit-touch-callout: none;
+  -webkit-user-drag: none;
+  user-select: none;
+}
+[data-protected-preview] .media-shield {
+  position: absolute;
+  inset: 0;
+  z-index: 10;
+  background: transparent;
 }
 .force-login-link {
   display: inline-grid;
@@ -1115,35 +1164,6 @@ textarea {
   background: #63821c;
   outline: 2px solid #79942a;
   outline-offset: 3px;
-}
-.premium-preview-corner {
-  position: absolute;
-  inset: 0;
-  display: grid;
-  grid-template-columns: 58% 42%;
-  grid-template-rows: 42% 58%;
-  align-items: center;
-  justify-items: center;
-  color: #fff;
-  font-size: clamp(12px, 3cqw, 20px);
-  font-weight: 750;
-  text-align: center;
-  text-shadow: 0 1px 4px #000;
-  clip-path: polygon(33.333% 0, 100% 0, 100% 100%);
-  pointer-events: none;
-}
-.premium-preview-corner > img {
-  position: absolute;
-  inset: 0;
-  width: 100%;
-  height: 100%;
-  object-fit: fill;
-  filter: blur(18px) brightness(0.73);
-}
-.premium-preview-corner > span {
-  position: relative;
-  grid-column: 2;
-  grid-row: 1;
 }
 .media-stage > img,
 .media-stage > video {
@@ -1231,6 +1251,7 @@ textarea {
 }
 .gallery-thumb {
   position: relative;
+  isolation: isolate;
   display: grid;
   place-items: center;
   flex: 0 0 clamp(108px, 13vw, 156px);

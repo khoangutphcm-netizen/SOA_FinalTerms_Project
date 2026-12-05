@@ -14,6 +14,7 @@ import {
   money,
   profilePage,
   purchaseLibrary,
+  receiptsPage,
   revenuePage,
   revenueResults,
   walletPage,
@@ -788,6 +789,7 @@ async function account(tab = "profile", query) {
     ["purchases", "Đã mua"],
     ["collections", "Bộ của tôi"],
     ["wallet", "Số dư"],
+    ["receipts", "Biên nhận"],
     ["revenue", "Doanh thu"],
   ];
   if (!tabs.some(([id]) => id === tab)) tab = "profile";
@@ -816,6 +818,8 @@ async function account(tab = "profile", query) {
     content = purchaseLibrary((await api("purchases")).posts, esc, postLink);
   } else if (tab === "wallet") {
     content = walletPage(await api("wallet"), esc, query.get("post"), query.get("stripe"));
+  } else if (tab === "receipts") {
+    content = await receiptsPage({ api, esc }, query);
   } else if (tab === "revenue") {
     try {
       content = revenuePage(await api("revenue?" + query), esc, postLink);
@@ -1100,6 +1104,12 @@ for (const eventName of ["playing", "pause", "ended"]) {
     true,
   );
 }
+for (const eventName of ["contextmenu", "dragstart"]) {
+  app.addEventListener(eventName, (event) => {
+    if (event.target.closest("[data-protected-preview]")) event.preventDefault();
+  });
+}
+
 app.addEventListener("click", async (event) => {
   if (event.target.closest('[data-action="retry-revenue"]')) {
     go("account/revenue");
@@ -1591,6 +1601,24 @@ app.addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.target,
     data = new FormData(form);
+  if (form.dataset.receiptSearch) {
+    const q = String(data.get("q") || "").trim();
+    go(form.dataset.receiptSearch + (q ? "?" + new URLSearchParams({ q }) : ""));
+    return;
+  }
+  if (form.dataset.receiptRetry) {
+    const status = form.querySelector("[role=status]");
+    const submit = form.querySelector("button");
+    submit.disabled = true;
+    try {
+      await json(form.dataset.receiptEndpoint + "/retry", "POST", { id: form.dataset.receiptRetry });
+      if (form.isConnected) render();
+    } catch (error) {
+      status.textContent = error.message;
+      submit.disabled = false;
+    }
+    return;
+  }
   if (form.id === "revenue-filters") {
     filterRevenue(form);
     return;

@@ -3,13 +3,20 @@ import { promisify } from "node:util";
 import { once } from "node:events";
 import { createServer } from "node:http";
 import { randomUUID } from "node:crypto";
+import { basename, dirname, join } from "node:path";
 import { byteRange, rangeHeaders } from "./media-range.mjs";
 
 const run = promisify(execFile);
 const processError = (status, message) =>
   Object.assign(new Error(message), { status });
 
-async function transform(bytes, video, { start, args, cwd, timeout, maxBuffer }) {
+const previewFrameRate = 24;
+const videoPreviewPrefix = "neon/preview-v2/";
+export const isCurrentVideoPreview = (key) => key?.startsWith(videoPreviewPrefix);
+export const createPreviewKey = (video) =>
+  (video ? videoPreviewPrefix : "neon/") + randomUUID() + (video ? ".mp4" : ".jpg");
+
+async function transform(bytes, video, { start = 0, limitPreview, args, cwd, timeout, maxBuffer }) {
   // FFmpeg must be able to seek even if the MP4 index is at the end of the file.
   const path = "/" + randomUUID();
   const input = createServer((req, res) => {
@@ -22,13 +29,31 @@ async function transform(bytes, video, { start, args, cwd, timeout, maxBuffer })
   input.listen(0, "127.0.0.1");
   try {
     await once(input, "listening");
-    const { stdout } = await run(process.env.PCK_FFMPEG_PATH || "ffmpeg", [
+    const url = `http://127.0.0.1:${input.address().port}${path}`;
+    const ffmpeg = process.env.PCK_FFMPEG_PATH || "ffmpeg";
+    let frameLimit = [];
+    if (limitPreview) {
+      const probeName = basename(ffmpeg).toLowerCase().endsWith(".exe") ? "ffprobe.exe" : "ffprobe";
+      const ffprobe = process.env.PCK_FFPROBE_PATH ||
+        (dirname(ffmpeg) === "." ? probeName : join(dirname(ffmpeg), probeName));
+      const { stdout } = await run(ffprobe, [
+        "-v", "error", "-protocol_whitelist", "http,tcp", "-f", "mov", "-enable_drefs", "0",
+        "-select_streams", "v:0", "-show_entries", "stream=duration,nb_frames", "-of", "json", url,
+      ], { timeout: 10000, maxBuffer: 64 * 1024, windowsHide: true });
+      const track = JSON.parse(stdout).streams?.[0];
+      const duration = Number(track?.duration);
+      const frames = Math.floor(Math.min(10, duration / 2, duration - start) * previewFrameRate);
+      if (!Number.isFinite(frames) || frames < 1 || Number(track?.nb_frames) === 1)
+        throw processError(422, "Video quá ngắn hoặc mốc bắt đầu không còn đủ thời lượng để tạo preview.");
+      frameLimit = ["-r", String(previewFrameRate), "-frames:v", String(frames)];
+    }
+    const { stdout } = await run(ffmpeg, [
       "-nostdin", "-v", "error", "-protocol_whitelist", "http,tcp",
       ...(start ? ["-ss", String(start)] : []),
       ...(video ? ["-f", "mov", "-enable_drefs", "0"] : ["-f", "image2pipe"]),
-      "-i", `http://127.0.0.1:${input.address().port}${path}`,
+      "-i", url,
       "-map", "0:v:0", "-an", "-map_metadata", "-1",
-      ...args, "-abort_on", "empty_output_stream", "pipe:1",
+      ...frameLimit, ...args, "-abort_on", "empty_output_stream", "pipe:1",
     ], { cwd, encoding: "buffer", timeout, maxBuffer, windowsHide: true });
     if (!stdout.length) throw processError(422, "Tệp không có khung hình xem trước.");
     return stdout;
@@ -74,15 +99,16 @@ export async function makePreview(bytes, video, start) {
     `drawtext=fontfile=${font}:text='PCK PREVIEW':fontsize=h/12:fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=6:x=(w-tw)/2:y=(h-th)/2`;
   try {
     return await transform(bytes, video, {
-      start, cwd, timeout: 20000, maxBuffer: 10 * 1024 * 1024,
+      start, limitPreview: video, cwd, timeout: 20000, maxBuffer: 10 * 1024 * 1024,
       args: ["-vf", filter, ...(video
-        ? ["-t", "10", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
+        ? ["-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p",
           "-movflags", "+frag_keyframe+empty_moov+default_base_moof", "-f", "mp4"]
         : ["-frames:v", "1", "-c:v", "mjpeg", "-q:v", "5", "-f", "image2pipe"])],
     });
   } catch (error) {
+    if (error.status) throw error;
     if (error.code === "ENOENT" || /drawtext|libx264|font/i.test(error.stderr || ""))
-      throw processError(503, "Service Content cần FFmpeg có drawtext và libx264, cùng phông chữ để tạo bản xem trước.");
+      throw processError(503, "Service Content cần FFprobe, FFmpeg có drawtext và libx264, cùng phông chữ để tạo bản xem trước.");
     throw processError(422, video
       ? "Không tạo được video xem trước. Chọn giây bắt đầu nằm trong video và thử lại."
       : "Không tạo được ảnh xem trước từ tệp này.");

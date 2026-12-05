@@ -70,6 +70,12 @@ Chạy test tự động bằng `node --test test/*.test.mjs`. Test dùng mock; 
 
 Mã gồm 6 chữ số, hết hạn sau 10 phút và bị khóa sau 5 lần nhập sai. Có thể gửi mã mới sau 60 giây. Tài khoản cũ đang chờ xác minh dùng liên kết xác minh trên màn đăng nhập để yêu cầu mã. Nếu gửi email thất bại, kiểm tra cấu hình SMTP rồi thử lại.
 
+### Biên nhận giao dịch
+
+Chạy `npm run migrate:receipts` trên máy có cấu hình `COMMERCE_DATABASE_URL` trước khi khởi động phiên bản có biên nhận. Nếu dùng SQL Editor, chạy `migrations/16_commerce_receipts.sql` trên DB Commerce. Migration đưa các đơn đã thanh toán và khoản nạp cũ vào mục đối chiếu lịch sử.
+
+Người dùng mở **Tài khoản → Biên nhận**. Admin mở **Quản trị → Biên nhận** và có thể tìm theo mã biên nhận, mã đơn, mã giao dịch ví, mã tham chiếu hoặc mã người dùng. Commerce ghi biên nhận cho khoản nạp thành công hoặc đơn đã trả tiền. Identity dùng cấu hình SMTP ở trên để gửi email đến địa chỉ đã xác minh. Trạng thái chờ gửi, đã gửi, lỗi gửi hoặc thiếu email được hiển thị trong danh sách. Sau khi xử lý lỗi cấu hình hoặc cập nhật email, dùng **Gửi lại email** cho biên nhận phù hợp.
+
 ### Nạp ví qua Stripe sandbox
 
 1. Tạo hoặc chọn sandbox trên Stripe Dashboard, mở mục API keys và lấy secret key bắt đầu bằng `sk_test_` hoặc restricted key bắt đầu bằng `rk_test_`. Restricted key cần quyền tạo Checkout Session. Điền vào `STRIPE_SECRET_KEY` trong `.env`. Không đưa khóa lên Git hoặc gửi qua chat. `PCK_PUBLIC_URL` mặc định là `http://127.0.0.1:3100`; nếu demo qua tunnel HTTPS, đặt giá trị này thành URL gốc của tunnel.

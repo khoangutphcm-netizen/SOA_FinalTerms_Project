@@ -116,7 +116,7 @@ export function createUploadTools(uploadState, esc) {
     <input type="number" min="0" max="${maxPreviewStart(entry.duration)}" step="1" required name="previewStart:${index}" data-preview-start="${index}" value="${esc(entry.previewStart ?? 0)}">
     </label>
     <button type="button" class="btn light" data-upload-action="preview-time" data-index="${index}" disabled>Dùng mốc đang phát</button>
-    <small>Tối đa 10 giây từ mốc đã chọn.</small><small data-preview-feedback aria-live="polite"></small></div>`
+    <small>Tối đa 10 giây và tối đa một nửa thời lượng gốc, tính từ mốc đã chọn.</small><small data-preview-feedback aria-live="polite"></small></div>`
        : ""
    }
   </article>`;

@@ -459,6 +459,27 @@ export async function handleCatalog(req, res, path, send, caller, readJson) {
       requireUser();
       return send(res, 200, await sellerWallet(caller.id));
     }
+    const receiptRoute = /^\/api\/demo\/(admin-)?receipts(?:\/(retry))?$/.exec(path);
+    if (receiptRoute) {
+      const [, admin, retry] = receiptRoute;
+      if (admin) requireAdmin();
+      else requireUser();
+      const endpoint = admin ? "/admin/receipts" : "/receipts";
+      if (retry && req.method === "POST") {
+        const { id } = (await readJson(req)) ?? {};
+        if (!uuid.test(id)) throw problem(400, "Mã biên nhận không hợp lệ.");
+        return send(res, 200, await commerce(endpoint + "/retry", { id, userId: caller.id }));
+      }
+      if (!retry && req.method === "GET") {
+        const query = new URLSearchParams({
+          q: (search.get("q") || "").slice(0, 120),
+          page: search.get("page") || "1",
+        });
+        if (!admin) query.set("buyerId", caller.id);
+        return send(res, 200, await commerce(endpoint + "?" + query));
+      }
+      throw problem(405, "Phương thức không hợp lệ.");
+    }
     if (path === "/api/demo/revenue" && req.method === "GET") {
       requireUser();
       return send(res, 200, await sellerReport(caller.id, search));

@@ -9,12 +9,12 @@ export const accounts = [
   ["admin", "70ca0000-0000-4000-8000-000000000004", "Admin demo", "ADMIN"],
 ];
 
-export function connect(name) {
+export function connect(name, { connectionTimeoutMillis = 7000 } = {}) {
   const connectionString = process.env[name + "_DATABASE_URL"];
   if (!connectionString) throw new Error("Missing database configuration");
   return new Client({
     connectionString,
-    connectionTimeoutMillis: 7000,
+    connectionTimeoutMillis,
     statement_timeout: 15000,
   });
 }

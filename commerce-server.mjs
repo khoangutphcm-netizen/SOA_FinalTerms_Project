@@ -6,6 +6,8 @@ import {
   topUpLimits, topUpAmountMessage, validTopUpAmount, topUpWallet, walletSummary,
 } from "./commerce-wallet.mjs";
 import { createCheckout, handleStripeWebhook } from "./commerce-stripe.mjs";
+import { deliverReceipt, listReceipts, retryReceipt } from "./commerce-receipts.mjs";
+import { callService } from "./internal-services.mjs";
 import { createServiceMetrics } from "./grafana-prometheus/service-metrics.mjs";
 
 const token = process.env.PCK_INTERNAL_TOKEN;
@@ -131,6 +133,11 @@ async function recordTestPurchase(id, caller, expectedPrice, post) {
         "INSERT INTO public.entitlements (buyer_id,post_id,source_order_id) VALUES ($1,$2,$3)",
         [caller.id, id, order.id],
       );
+      await client.query(
+        `INSERT INTO public.receipts (user_id,order_id,provider,provider_reference,amount_vnd,post_title)
+          VALUES ($1,$2,'PCK_WALLET_TEST',$3,$4,$5)`,
+        [caller.id, order.id, "pck-wallet:" + order.id, expectedPrice, post.title],
+      );
       await client.query("COMMIT");
       return { id: order.id, status: "PAID", reused: false, balanceVnd };
     } catch (error) {
@@ -148,8 +155,8 @@ const server = createServer(async (req, res) => {
     const { pathname, searchParams } = new URL(req.url, "http://localhost");
     if (req.method === "POST" && pathname === "/stripe/webhook") {
       const payload = await readRawBody(req, 65536);
-      await handleStripeWebhook(payload, req.headers["stripe-signature"], (buyerId, amount, requestId) =>
-        withCommerceDb((client) => topUpWallet(client, buyerId, amount, requestId)));
+      await handleStripeWebhook(payload, req.headers["stripe-signature"], (buyerId, amount, requestId, sessionId) =>
+        withCommerceDb((client) => topUpWallet(client, buyerId, amount, requestId, sessionId)));
       return send(res, 200, { received: true });
     }
     if (req.method === "POST" && pathname === "/wallet/stripe-checkout")
@@ -173,6 +180,14 @@ const server = createServer(async (req, res) => {
       }
       const buyerId = searchParams.get("buyerId");
       const postId = searchParams.get("postId");
+      if (pathname === "/admin/receipts" || (pathname === "/receipts" && uuid.test(buyerId))) {
+        const userId = pathname === "/receipts" ? buyerId : null;
+        const page = Number(searchParams.get("page") || 1);
+        if (!Number.isSafeInteger(page) || page < 1 || page > 10000)
+          throw problem(400, "Trang biên nhận không hợp lệ.");
+        const search = (searchParams.get("q") || "").trim().slice(0, 120);
+        return send(res, 200, await withCommerceDb((client) => listReceipts(client, userId, search, page)));
+      }
       if (pathname === "/wallet" && uuid.test(buyerId)) {
         const wallet = await withCommerceDb((client) =>
           walletSummary(client, buyerId, searchParams.get("history") !== "0"),
@@ -251,6 +266,15 @@ const server = createServer(async (req, res) => {
         }),
       ));
     }
+    if (req.method === "POST" && ["/receipts/retry", "/admin/receipts/retry"].includes(pathname)) {
+      const { id, userId } = (await readBody(req)) ?? {};
+      if (!uuid.test(id) || (pathname === "/receipts/retry" && !uuid.test(userId)))
+        throw problem(400, "Mã biên nhận không hợp lệ.");
+      const owner = pathname === "/receipts/retry" ? userId : null;
+      const queued = await withCommerceDb((client) => retryReceipt(client, id, owner));
+      if (!queued) throw problem(404, "Biên nhận không khả dụng để gửi lại.");
+      return send(res, 200, { queued });
+    }
     if (req.method === "POST" && pathname === "/wallet/top-up") {
       const { buyerId, amount, requestId } = (await readBody(req)) ?? {};
       if (typeof buyerId !== "string" || !uuid.test(buyerId) ||
@@ -262,7 +286,7 @@ const server = createServer(async (req, res) => {
       ));
     }
     if (req.method === "POST" && pathname === "/test-purchase") {
-      const { buyerId, postId, price, authorId } = (await readBody(req)) ?? {};
+      const { buyerId, postId, price, authorId, title } = (await readBody(req)) ?? {};
       if (
         ![buyerId, postId, authorId].every(
           (id) => typeof id === "string" && uuid.test(id),
@@ -277,6 +301,7 @@ const server = createServer(async (req, res) => {
         await recordTestPurchase(postId.toLowerCase(), { id: buyerId.toLowerCase() }, price, {
           author_id: authorId.toLowerCase(),
           price_vnd: price,
+          title: typeof title === "string" ? title.slice(0, 140) : null,
         }),
       );
     }
@@ -292,6 +317,24 @@ const server = createServer(async (req, res) => {
 
 const port = servicePort("COMMERCE");
 const metrics = createServiceMetrics("commerce", Number(process.env.METRICS_PORT || 9462));
+let deliveringReceipts = false;
+const receiptWorker = setInterval(async () => {
+  if (deliveringReceipts) return;
+  deliveringReceipts = true;
+  try {
+    for (let i = 0; i < 5; i++) {
+      const delivered = await deliverReceipt(withCommerceDb, (receipt) =>
+        callService("IDENTITY", "send-receipt-email", receipt, { timeoutMs: 45000 }));
+      if (!delivered) break;
+    }
+  } catch (error) {
+    if (error.code !== "42P01") console.error("Không xử lý được hàng chờ biên nhận.");
+  } finally {
+    deliveringReceipts = false;
+  }
+}, 10000);
+receiptWorker.unref();
+server.on("close", () => clearInterval(receiptWorker));
 server.listen(port, bindHost, () =>
   console.log("PCK Commerce: " + port),
 );
