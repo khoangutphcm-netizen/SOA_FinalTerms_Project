@@ -1257,6 +1257,13 @@ textarea {
   color: white;
   padding: 16px;
 }
+.media-stage > .media-loading {
+  position: absolute;
+  padding: 6px 12px;
+  border-radius: 6px;
+  background: #1d251f;
+  pointer-events: none;
+}
 .media-stage > img,
 .media-stage > video {
   display: block;

@@ -43,6 +43,7 @@ test('gallery switches between a protected preview and an entitled original', ()
   const locked = galleryFrame([{ ...file, locked: true }], 0, options);
   assert.ok(locked.includes(`src="${preview}"`));
   assert.ok(locked.includes('controlslist="nodownload"'));
+  assert.ok(locked.includes('class="media-loading" role="status"'));
   assert.ok(!locked.includes('Tải bản gốc'));
 
   const entitled = { ...file, url: original };
@@ -50,4 +51,5 @@ test('gallery switches between a protected preview and an entitled original', ()
   const alternate = galleryFrame([entitled], 0, { ...options, showOriginal: false });
   assert.ok(alternate.includes(`src="${preview}"`));
   assert.ok(alternate.includes(`href="${original}"`));
+  assert.ok(!galleryFrame([{ ...file, previewUrl: null }], 0, options).includes('media-loading'));
 });

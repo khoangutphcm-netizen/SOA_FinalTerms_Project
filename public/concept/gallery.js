@@ -36,7 +36,10 @@ export function galleryFrame(media, i, { empty, esc, kindNames, showOriginal }) 
           )
           .join("")
       : "";
-  return `<div class="gallery-player"><div class="preview media-stage">${view}</div>${arrows}</div>
+  const loading = source && ["IMAGE", "VIDEO"].includes(m.kind)
+    ? '<span class="media-loading" role="status">Đang tải…</span>'
+    : "";
+  return `<div class="gallery-player"><div class="preview media-stage">${view}${loading}</div>${arrows}</div>
     <div class="detail-file"><div><span>Tệp ${i + 1}/${media.length} | ${kindNames[m.kind] || "Tệp"}</span>
     <strong>${esc(m.filename)}</strong><span>${state}</span></div>
     <div class="button-row">${toggle}${m.url ? `<a class="btn primary" href="${esc(m.url)}" download="${esc(m.filename)}">Tải bản gốc</a>` : ""}</div></div>`;

@@ -1591,11 +1591,20 @@ app.addEventListener("drop", (event) => {
   zone.classList.remove("drag-active");
   addUploadFiles(zone.closest("form"), [...event.dataTransfer.files]);
 });
+function clearMediaLoading(event) {
+  if (event.target.matches?.(".media-stage > :is(img, video)"))
+    event.target.parentElement.querySelector(".media-loading")?.remove();
+}
+
+app.addEventListener("load", clearMediaLoading, true);
+app.addEventListener("loadedmetadata", clearMediaLoading, true);
 app.addEventListener(
   "error",
   (event) => {
     if (event.target.matches?.(".media-stage > :is(img, video)")) {
+      clearMediaLoading(event);
       const message = document.createElement("span");
+      message.setAttribute("role", "status");
       message.textContent = "Không tải được tệp. Hãy thử lại.";
       event.target.replaceWith(message);
       return;
