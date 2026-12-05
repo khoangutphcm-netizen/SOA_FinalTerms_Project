@@ -1,5 +1,6 @@
 const problem = (status, message) => Object.assign(new Error(message), { status });
 export const topUpLimits = { min: 20000, max: 1000000 };
+export const purchaseFee = (price) => Math.min(price - 1, Math.ceil(price / 10));
 export const topUpAmountMessage = "Nhập số tiền nguyên từ 20.000 đến 1.000.000 ₫.";
 export const validTopUpAmount = amount =>
   Number.isSafeInteger(amount) && amount >= topUpLimits.min && amount <= topUpLimits.max;

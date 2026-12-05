@@ -2,7 +2,7 @@ import test from "node:test";
 import assert from "node:assert/strict";
 import Stripe from "stripe";
 import { handleStripeWebhook } from "../commerce-stripe.mjs";
-import { topUpWallet } from "../commerce-wallet.mjs";
+import { purchaseFee, topUpWallet } from "../commerce-wallet.mjs";
 
 const stripe = new Stripe("sk_test_example");
 const secret = "whsec_test_secret";
@@ -53,4 +53,11 @@ test("replayed Stripe webhook credits the wallet only once", async () => {
   await handleStripeWebhook(...signed(event()), credit, stripe);
   await handleStripeWebhook(...signed(event()), credit, stripe);
   assert.equal(balance, 50000);
+});
+
+test("purchase fee leaves a creator payout and rounds up to whole VND", () => {
+  for (const [price, fee] of [[1, 0], [2, 1], [10, 1], [11, 2], [39001, 3901]]) {
+    assert.equal(purchaseFee(price), fee);
+    assert.ok(price - fee >= 1);
+  }
 });

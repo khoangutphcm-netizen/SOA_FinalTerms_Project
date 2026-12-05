@@ -568,6 +568,8 @@ export async function handleDemo(req, res, path, send) {
       return send(res, 400, {
         message: "Nhập giá mua một lần cho các tệp Premium.",
       });
+    if (price > 0 && price < 10)
+      return send(res, 400, { message: "Giá Premium tối thiểu là 10 ₫." });
     if (price && !premiumIndexes.size)
       return send(res, 400, {
         message: "Chọn ít nhất một tệp Premium trước khi đặt giá.",

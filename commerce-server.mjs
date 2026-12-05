@@ -2,7 +2,7 @@ import { createServer } from "node:http";
 import { bindHost, servicePort } from "./service-network.mjs";
 import { connect } from "./demo-accounts.mjs";
 import {
-  changeWallet, creditSeller, debitWallet, lockPurchaseWallets,
+  changeWallet, creditSeller, debitWallet, lockPurchaseWallets, purchaseFee,
   topUpLimits, topUpWallet, walletSummary,
 } from "./commerce-wallet.mjs";
 import { createCheckout, handleStripeWebhook } from "./commerce-stripe.mjs";
@@ -100,7 +100,7 @@ async function recordTestPurchase(id, caller, expectedPrice, post) {
       }
       if (expectedPrice !== Number(post.price_vnd))
         throw problem(409, "Giá đã thay đổi. Hãy tải lại tác phẩm để xác nhận.");
-      const platformFee = Math.ceil(expectedPrice / 10);
+      const platformFee = purchaseFee(expectedPrice);
       const sellerNet = expectedPrice - platformFee;
       await lockPurchaseWallets(client, caller.id, post.author_id);
       const balanceVnd = await debitWallet(client, caller.id, expectedPrice);

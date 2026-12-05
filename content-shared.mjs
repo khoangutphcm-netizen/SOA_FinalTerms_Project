@@ -42,6 +42,10 @@ export async function postById(id, caller, publishedOnly = false) {
     `SELECT ${postFields} FROM public.posts p WHERE id=$1`,
     [id],
   );
+  return authorizePost(post, caller, publishedOnly);
+}
+
+export async function authorizePost(post, caller, publishedOnly = false) {
   if (post?.moderation_state === "TAKEN_DOWN")
     throw problem(403, "Tác phẩm đã bị gỡ do kiểm duyệt.");
   const retainedAccess =
@@ -86,35 +90,21 @@ export async function postMedia(post, caller) {
     [post.id],
   );
   const full = await hasFull(post, caller);
-  return rows.map(
-      ({
-        id,
-        filename,
-        originalAvailable,
-        previewAvailable,
-        purpose,
-        mime_type,
-        kind,
-      }) => {
-        const locked = !full && purpose !== "PROMO";
-        const premium = Number(post.price_vnd) > 0 && purpose === "FULL";
-        const previewSource = previewAvailable || originalAvailable ? previewUrl(id) : null;
-        const canReadOriginal = !locked && (purpose !== "PROMO" || post.author_id === caller?.id);
-        return {
-          id,
-          filename,
-          purpose,
-          mime_type,
-          kind,
-          premium,
-          locked,
-          originalAvailable,
-          previewUrl: previewSource,
-          clipUrl: kind === "VIDEO" ? previewSource : null,
-          url: originalAvailable && canReadOriginal ? mediaUrl(id) : null,
-        };
-      },
-  );
+  const paid = Number(post.price_vnd) > 0;
+  const author = post.author_id === caller?.id;
+  return rows.map(({ previewAvailable, ...file }) => {
+    const promo = file.purpose === "PROMO";
+    const preview = previewAvailable || file.originalAvailable ? previewUrl(file.id) : null;
+    const canReadOriginal = promo ? author : full;
+    return {
+      ...file,
+      premium: paid && !promo,
+      locked: !promo && !full,
+      previewUrl: preview,
+      clipUrl: file.kind === "VIDEO" ? preview : null,
+      url: file.originalAvailable && canReadOriginal ? mediaUrl(file.id) : null,
+    };
+  });
 }
 
 export const coverColumns = `(

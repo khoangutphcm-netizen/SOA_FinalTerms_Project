@@ -246,7 +246,7 @@ export async function upload(
  <div id="upload-files" class="upload-files"></div>
  <label class="check"><input name="autoCycle" type="checkbox" ${post?.auto_cycle ? "checked" : ""}> Tự chuyển ảnh và video mỗi 10 giây khi mở tác phẩm</label>
  <section id="upload-price" class="upload-price" hidden><label><span id="upload-price-label"></span>
- <input name="price" type="number" min="1" max="100000000" step="1" inputmode="numeric" placeholder="Ví dụ: 39000" value="${Number(post?.price_vnd) || ""}" disabled></label>
+ <input name="price" type="number" min="10" max="100000000" step="1" inputmode="numeric" placeholder="Ví dụ: 39000" value="${Number(post?.price_vnd) || ""}" disabled></label>
  <output id="upload-price-preview" aria-live="polite"></output><small>Một giá cho toàn bộ tệp Premium. PCK thu phí 10% mỗi đơn, làm tròn lên đến đồng.</small></section>
  <button type="submit" class="btn primary">${post ? "Lưu bản nháp" : "Tải lên và lưu nháp"}</button><p data-submit-result role="status" class="muted"></p>
  </fieldset></form>`;

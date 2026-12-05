@@ -8,7 +8,7 @@ PCK là một hệ thống cho phép người dùng khám phá ảnh, video, đ�
 - Tìm kiếm, lọc và xem trước tác phẩm; thích, bình luận, báo cáo và lưu Xem sau.
 - Tạo bộ sưu tập; đăng, chỉnh sửa và quản lý tác phẩm ảnh hoặc video.
 - Nạp ví qua Stripe Checkout test, mua bằng ví, xem và tải nội dung đã mua.
-- Commerce thu phí 10% trên mỗi đơn mới, làm tròn lên đến đồng. Creator xem tiền bán thực nhận theo kỳ. PCK chỉ hỗ trợ thanh toán theo đơn tác phẩm.
+- Giá Premium mới từ 10 ₫. Commerce thu phí 10%, làm tròn lên đến đồng. Tác phẩm cũ giá 1 ₫ được miễn phí để creator nhận đủ 1 ₫. Creator xem tiền thực nhận theo kỳ. PCK chỉ hỗ trợ thanh toán theo đơn tác phẩm.
 - Bản xem trước ảnh và video có watermark được đóng vào tệp. Content kiểm tra SHA-256 và dấu vân tay ảnh khi tải lên, đồng thời kiểm tra quyền trước khi trả bản gốc Premium.
 - Quản trị tài khoản, ví demo, bài đăng, báo cáo, thể loại và sự kiện.
 - Thu thập metrics bằng Prometheus và hiển thị dashboard Grafana.
@@ -82,6 +82,8 @@ node --env-file=.env backfill-image-fingerprints.mjs
 ```
 
 Lệnh có thể chạy lại để xử lý các ảnh còn thiếu dấu vân tay. Tác phẩm cũ chưa có bản xem trước sẽ tạo bản có watermark ở lần xem đầu tiên.
+
+Ghi chú cập nhật ERD khi làm lại slide. Thêm `asset_blobs.image_fingerprint` ở Content và `orders.platform_fee_vnd` ở Commerce.
 
 ## Các cách chạy
 

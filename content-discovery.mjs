@@ -7,7 +7,7 @@ import {
   coverColumns,
   query,
   problem,
-  postById,
+  authorizePost,
   hasFull,
   withCoverKind,
 } from "./content-shared.mjs";
@@ -90,10 +90,11 @@ async function preparePreview(id, asset, authorId) {
 function getAsset(id, variant, thumbnail) {
   return query(
     "CONTENT",
-    `SELECT a.post_id,a.purpose,a.original_key,a.preview_key,a.preview_start_seconds,
+    `SELECT row_to_json(p) AS post,a.purpose,a.original_key,a.preview_key,a.preview_start_seconds,
       f.mime_type,b.object_key,octet_length(b.body) AS size,
       CASE WHEN $3 THEN b.thumbnail END AS thumbnail
     FROM public.assets a JOIN public.asset_formats f ON f.id=a.format_id
+    JOIN public.posts p ON p.id=a.post_id
     LEFT JOIN public.asset_blobs b ON b.asset_id=a.id AND b.variant=$2
       AND b.object_key=CASE WHEN $2='PREVIEW' THEN a.preview_key ELSE a.original_key END
     WHERE a.id=$1 AND a.status='READY'`,
@@ -105,7 +106,7 @@ export async function sendMedia(req, res, id, caller, preview = false, thumbnail
   const variant = preview ? "PREVIEW" : "ORIGINAL";
   let [asset] = await getAsset(id, variant, thumbnail);
   if (!asset) throw problem(404, "Tệp hiện không khả dụng.");
-  const post = await postById(asset.post_id, caller);
+  const post = await authorizePost(asset.post, caller);
   if (!preview) {
     const allowed = asset.purpose === "PROMO" ? post.author_id === caller?.id : await hasFull(post, caller);
     if (!allowed) throw problem(403, "Bạn chưa có quyền xem tệp gốc.");
