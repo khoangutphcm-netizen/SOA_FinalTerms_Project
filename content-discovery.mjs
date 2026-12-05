@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { makePreview, makeThumbnail, queueMediaJob } from "./media-preview.mjs";
+import { imageFingerprint, makePreview, makeThumbnail, queueMediaJob } from "./media-preview.mjs";
 import { byteRange, rangeHeaders } from "./media-range.mjs";
 import {
   uuid,
@@ -71,18 +71,19 @@ async function preparePreview(id, asset, authorId) {
     if (!blob) throw problem(404, "Tệp gốc hiện không khả dụng.");
     const video = asset.mime_type === "video/mp4";
     const preview = await makePreview(blob.body, video, asset.preview_start_seconds, authorId);
+    const fingerprint = video ? null : await imageFingerprint(preview);
     const key = "neon/" + randomUUID() + (video ? ".mp4" : ".jpg");
     await query("CONTENT",
       `WITH updated AS (
          UPDATE public.assets SET preview_key=$3
          WHERE id=$1 AND original_key=$2 AND preview_key IS NOT DISTINCT FROM $4
-           AND preview_start_seconds=$6 AND status='READY' RETURNING id
+           AND preview_start_seconds=$7 AND status='READY' RETURNING id
        )
-       INSERT INTO public.asset_blobs (asset_id,variant,object_key,body)
-       SELECT id,'PREVIEW',$3,$5 FROM updated
+       INSERT INTO public.asset_blobs (asset_id,variant,object_key,body,image_fingerprint)
+       SELECT id,'PREVIEW',$3,$5,$6 FROM updated
        ON CONFLICT (asset_id,variant) DO UPDATE SET object_key=excluded.object_key,
-         body=excluded.body,thumbnail=NULL`,
-      [id, asset.original_key, key, asset.preview_key, preview, asset.preview_start_seconds]);
+         body=excluded.body,thumbnail=NULL,image_fingerprint=excluded.image_fingerprint`,
+      [id, asset.original_key, key, asset.preview_key, preview, fingerprint, asset.preview_start_seconds]);
   });
 }
 

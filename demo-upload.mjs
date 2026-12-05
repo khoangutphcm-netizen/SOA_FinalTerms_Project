@@ -1,7 +1,7 @@
-import { randomBytes, randomUUID } from "node:crypto";
+import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { connect } from "./demo-accounts.mjs";
 import { callService } from "./internal-services.mjs";
-import { makePreview } from "./media-preview.mjs";
+import { imageFingerprint, makePreview } from "./media-preview.mjs";
 import { originalExists, withDb } from "./content-shared.mjs";
 import { adminAccountMetrics } from "./content-admin.mjs";
 import { commerce } from "./commerce-client.mjs";
@@ -60,7 +60,9 @@ async function saveUpload(
   for (const file of files) {
     if (file.id) continue;
     const video = file.extension === "mp4";
+    if (!video) file.fingerprint = await imageFingerprint(file.bytes);
     file.previewBytes = await makePreview(file.bytes, video, video && file.premium ? file.previewStart : 0, userId);
+    if (!video) file.previewFingerprint = await imageFingerprint(file.previewBytes);
   }
   const client = connect("CONTENT");
   try {
@@ -131,6 +133,8 @@ async function saveUpload(
       post = created;
     }
     await setPostGenre(client, post.id, genreId);
+    if (files.some((file) => file.fingerprint))
+      await client.query("SELECT pg_advisory_xact_lock(246810, 17)");
     const assetIds = [];
     for (const [index, file] of files.entries()) {
       const purpose = price > 0 && !file.premium ? "PROMO" : "FULL";
@@ -141,6 +145,7 @@ async function saveUpload(
       const start = video && file.premium ? file.previewStart : 0;
       const original = existing?.original_key ?? "neon/" + randomUUID() + "." + file.extension;
       let previewBytes = file.previewBytes;
+      let previewFingerprint = file.previewFingerprint;
       let preview = existing?.preview_key;
       if (!existing?.preview_present || existing.preview_start_seconds !== start) {
         if (existing) {
@@ -149,8 +154,21 @@ async function saveUpload(
             [file.id, original],
           );
           previewBytes = await makePreview(blob.body, video, start, userId);
+          if (!video) previewFingerprint = await imageFingerprint(previewBytes);
         }
         preview = "neon/" + randomUUID() + (video ? ".mp4" : ".jpg");
+      }
+      if (file.fingerprint) {
+        const digest = createHash("sha256").update(file.bytes).digest();
+        const { rowCount } = await client.query(
+          `SELECT 1 FROM public.asset_blobs
+           WHERE sha256(body)=$1
+             OR (bit_count($2::bit(128)) BETWEEN 12 AND 116
+                 AND bit_count(image_fingerprint # $2::bit(128)) <= 8)
+           LIMIT 1`,
+          [digest, file.fingerprint],
+        );
+        if (rowCount) throw problem(409, "Ảnh này trùng hoặc quá giống ảnh đã có trên PCK.");
       }
       let assetId = file.id;
       if (file.id) {
@@ -178,17 +196,17 @@ async function saveUpload(
         );
         assetId = asset.id;
         await client.query(
-          `INSERT INTO public.asset_blobs (asset_id,variant,object_key,body)
-           VALUES ($1,'ORIGINAL',$2,$3)`,
-          [assetId, original, file.bytes],
+          `INSERT INTO public.asset_blobs (asset_id,variant,object_key,body,image_fingerprint)
+           VALUES ($1,'ORIGINAL',$2,$3,$4)`,
+          [assetId, original, file.bytes, file.fingerprint ?? null],
         );
       }
       if (previewBytes) await client.query(
-        `INSERT INTO public.asset_blobs (asset_id,variant,object_key,body)
-         VALUES ($1,'PREVIEW',$2,$3)
+        `INSERT INTO public.asset_blobs (asset_id,variant,object_key,body,image_fingerprint)
+         VALUES ($1,'PREVIEW',$2,$3,$4)
          ON CONFLICT (asset_id,variant) DO UPDATE SET object_key=excluded.object_key,
-           body=excluded.body,thumbnail=NULL`,
-        [assetId, preview, previewBytes],
+           body=excluded.body,thumbnail=NULL,image_fingerprint=excluded.image_fingerprint`,
+        [assetId, preview, previewBytes, previewFingerprint ?? null],
       );
       assetIds.push(assetId);
     }

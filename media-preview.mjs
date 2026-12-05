@@ -66,6 +66,29 @@ export function makeThumbnail(key, load, video) {
   });
 }
 
+export async function imageFingerprint(bytes) {
+  let pixels;
+  try {
+    pixels = await transform(bytes, false, {
+      timeout: 10000, maxBuffer: 1024,
+      args: ["-frames:v", "1", "-vf", "scale=9:9:flags=area,format=gray",
+        "-c:v", "rawvideo", "-threads", "1", "-f", "rawvideo"],
+    });
+  } catch (error) {
+    if (error.code === "ENOENT") throw processError(503, "Service Content cần FFmpeg để kiểm tra ảnh.");
+    throw processError(422, "Không đọc được ảnh để kiểm tra trùng.");
+  }
+  let hash = "";
+  for (let row = 0; row < 8; row++) {
+    for (let col = 0; col < 8; col++) {
+      const pixel = row * 9 + col;
+      hash += pixels[pixel] > pixels[pixel + 1] ? "1" : "0";
+      hash += pixels[pixel] > pixels[pixel + 9] ? "1" : "0";
+    }
+  }
+  return hash;
+}
+
 export async function makePreview(bytes, video, start, creatorId) {
   const windows = process.platform === "win32";
   const cwd = process.env.PCK_PREVIEW_FONT_DIR ||

@@ -141,7 +141,10 @@ CREATE TABLE public.asset_blobs (
     object_key text NOT NULL,
     body bytea NOT NULL CHECK (octet_length(body) > 0),
     thumbnail bytea CHECK (octet_length(thumbnail) > 0),
+    image_fingerprint bit(128),
     PRIMARY KEY (asset_id, variant)
 );
+
+CREATE INDEX asset_blobs_sha256_idx ON public.asset_blobs (sha256(body));
 
 COMMIT;

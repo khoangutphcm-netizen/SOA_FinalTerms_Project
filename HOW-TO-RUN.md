@@ -2,6 +2,8 @@
 
 Mở PowerShell trong thư mục `SOA_FinalTerms_Project`. Chuẩn bị file `.env` với bốn biến `IDENTITY_DATABASE_URL`, `CONTENT_DATABASE_URL`, `COMMERCE_DATABASE_URL` và `COMMUNITY_DATABASE_URL`. Nếu đã có `.env`, giữ file hiện tại. Máy mới có thể sao chép `.env.example` rồi điền cấu hình của nhóm. Giữ khóa và mật khẩu trong `.env` trên máy.
 
+Áp dụng migration cần thiết trước khi chạy nếu đang dùng DB cũ. [Hướng dẫn cơ sở dữ liệu](README.md#khởi-tạo-cơ-sở-dữ-liệu)
+
 ## 1. Chọn một cách chạy
 
 ### Docker trên máy local

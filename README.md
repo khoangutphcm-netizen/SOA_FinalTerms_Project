@@ -8,6 +8,8 @@ PCK là một hệ thống cho phép người dùng khám phá ảnh, video, đ�
 - Tìm kiếm, lọc và xem trước tác phẩm; thích, bình luận, báo cáo và lưu Xem sau.
 - Tạo bộ sưu tập; đăng, chỉnh sửa và quản lý tác phẩm ảnh hoặc video.
 - Nạp ví qua Stripe Checkout test, mua bằng ví, xem và tải nội dung đã mua.
+- Commerce thu phí 10% trên mỗi đơn mới, làm tròn lên đến đồng. Creator xem tiền bán thực nhận theo kỳ. PCK chỉ hỗ trợ thanh toán theo đơn tác phẩm.
+- Bản xem trước ảnh và video có watermark được đóng vào tệp. Content kiểm tra SHA-256 và dấu vân tay ảnh khi tải lên, đồng thời kiểm tra quyền trước khi trả bản gốc Premium.
 - Quản trị tài khoản, ví demo, bài đăng, báo cáo, thể loại và sự kiện.
 - Thu thập metrics bằng Prometheus và hiển thị dashboard Grafana.
 
@@ -72,6 +74,14 @@ node --env-file=.env migrate.mjs
 ```
 
 Lệnh chỉ kiểm tra sự hiện diện bảng, không xác nhận đầy đủ cột, ràng buộc hoặc migration. Việc khởi tạo DB trống vẫn cần được kiểm thử theo môi trường triển khai.
+
+Với DB đang dùng, áp dụng migration 16 vào Commerce và migration 17 vào Content trước khi chạy bản mới. Nếu còn media trong thư mục upload cũ, chạy `node --env-file=.env migrate-content-media.mjs` để đưa blob vào Content trước migration 17. [Migration 16](migrations/16_commerce_platform_fee.sql), [migration 17](migrations/17_content_image_fingerprints.sql)
+
+```powershell
+node --env-file=.env backfill-image-fingerprints.mjs
+```
+
+Lệnh có thể chạy lại để xử lý các ảnh còn thiếu dấu vân tay. Tác phẩm cũ chưa có bản xem trước sẽ tạo bản có watermark ở lần xem đầu tiên.
 
 ## Các cách chạy
 
