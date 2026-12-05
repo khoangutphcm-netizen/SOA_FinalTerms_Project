@@ -2841,6 +2841,12 @@ dialog .accent {
 .purchase-row .btn {
   justify-self: end;
 }
+.purchase-archived-files {
+  grid-column: 2 / -1;
+}
+.purchase-archived-files summary { cursor: pointer; }
+.purchase-archived-files ul { padding-inline-start: 20px; }
+.purchase-archived-files a { overflow-wrap: anywhere; }
 .user-avatar img[hidden],
 .purchase-cover img[hidden],
 .purchase-row[hidden],

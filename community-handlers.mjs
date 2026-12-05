@@ -1,4 +1,11 @@
 export const community = {
+  async "review-required"(query, { postId }) {
+    const [result] = await query(
+      "SELECT EXISTS(SELECT 1 FROM public.reports WHERE post_id=$1 AND status IN ('OPEN','ACTIONED')) AS blocked",
+      [postId],
+    );
+    return result;
+  },
   saved: (query, { userId }) =>
     query(
       "SELECT post_id FROM public.saved_posts WHERE user_id=$1 ORDER BY saved_at DESC, post_id DESC",

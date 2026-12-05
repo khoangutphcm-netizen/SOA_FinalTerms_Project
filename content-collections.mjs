@@ -6,7 +6,7 @@ import {
   withCoverKind,
   postFields,
   coverColumns,
-  originalExists,
+  coverAvailable,
 } from "./content-shared.mjs";
 const groupKinds = {
   collections: ["collections", "collection_items", "collection_id", "true"],
@@ -23,18 +23,18 @@ export async function groups(kind, groupId, caller) {
   const collectionCover =
     kind === "collections"
       ? `, ARRAY(
-    SELECT cover.id FROM public.collection_items ci
-    JOIN public.posts cp ON cp.id=ci.post_id AND cp.status='PUBLISHED'
+    SELECT cover.url FROM public.collection_items ci
+    JOIN public.posts p ON p.id=ci.post_id AND p.status='PUBLISHED'
     JOIN LATERAL (
-      SELECT a.id FROM public.assets a
+      SELECT CASE WHEN p.price_vnd>0 AND a.purpose='FULL' THEN '/api/demo/preview/' ELSE '/api/demo/media/' END || a.id AS url
+      FROM public.assets a
       JOIN public.asset_formats f ON f.id=a.format_id AND f.kind IN ('IMAGE','VIDEO')
-      WHERE a.post_id=cp.id AND a.status='READY' AND (cp.price_vnd=0 OR a.purpose='PROMO')
-        AND ${originalExists}
+      WHERE a.post_id=p.id AND a.status='READY' AND ${coverAvailable}
       ORDER BY a.position LIMIT 1
     ) cover ON true
     WHERE ci.collection_id=g.id
     ORDER BY ci.position LIMIT 3
-  ) AS cover_ids`
+  ) AS cover_urls`
       : "";
   const groupOrder =
     kind === "collections" ? "g.created_at DESC,g.id" : "g.title,g.id";
@@ -47,7 +47,10 @@ export async function groups(kind, groupId, caller) {
     GROUP BY g.id ORDER BY ${groupOrder} LIMIT 50`,
     );
     return kind === "collections"
-      ? rows.map(group => ({ ...group, cover_id: group.cover_ids[0] ?? null }))
+      ? rows.map((group) => {
+        const cover_ids = group.cover_urls.map((url) => url.split("/").at(-1));
+        return { ...group, cover_ids, cover_id: cover_ids[0] ?? null };
+      })
       : rows;
   }
   return withDb("CONTENT", async (client) => {

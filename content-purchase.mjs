@@ -1,5 +1,6 @@
 import { commerce } from "./commerce-client.mjs";
 import { withDb, problem, originalExists } from "./content-shared.mjs";
+import { archivePurchasedPosts } from "./content-purchase-archive.mjs";
 export async function testPurchase(id, caller, expectedPrice) {
   return withDb("CONTENT", async (content) => {
     await content.query("BEGIN");
@@ -28,6 +29,9 @@ export async function testPurchase(id, caller, expectedPrice) {
           "Tạm dừng mua vì một hoặc nhiều tệp Premium hiện không khả dụng.",
         );
       }
+      // Persist the archive before charging. The outer lock keeps the post on sale
+      // and its files stable until Commerce responds.
+      await withDb("CONTENT", (archive) => archivePurchasedPosts(archive, [id]));
       try {
         return await commerce("/test-purchase", {
           buyerId: caller.id,

@@ -43,8 +43,7 @@ export async function postById(id, caller, publishedOnly = false) {
   );
   if (post?.moderation_state === "TAKEN_DOWN")
     throw problem(403, "Tác phẩm đã bị gỡ do kiểm duyệt.");
-  const retainedAccess =
-    post?.withdrawn_at || post?.moderation_state === "TEMP_HIDDEN";
+  const retainedAccess = post && retainsBuyerAccess(post);
   const allowed =
     post &&
     (post.status === "PUBLISHED" ||
@@ -65,6 +64,12 @@ export async function postById(id, caller, publishedOnly = false) {
   return post;
 }
 
+export function retainsBuyerAccess(post) {
+  return post.moderation_state !== "TAKEN_DOWN" &&
+    (Boolean(post.withdrawn_at) || post.moderation_state === "TEMP_HIDDEN" ||
+      post.status === "HIDDEN");
+}
+
 export async function hasFull(post, caller) {
   if (post.author_id === caller?.id) return true;
   if (!Number(post.price_vnd)) return true;
@@ -73,13 +78,15 @@ export async function hasFull(post, caller) {
 
 // Used only in SQL where a is the assets table alias.
 export const originalExists = `EXISTS (SELECT 1 FROM public.asset_blobs b WHERE b.asset_id=a.id AND b.variant='ORIGINAL' AND b.object_key=a.original_key)`;
+export const previewExists = `EXISTS (SELECT 1 FROM public.asset_blobs b WHERE b.asset_id=a.id AND b.variant='PREVIEW' AND b.object_key=a.preview_key)`;
+export const coverAvailable = `(${originalExists} AND
+  (p.price_vnd = 0 OR a.purpose = 'PROMO' OR ${previewExists}))`;
 
 export async function postMedia(post, caller) {
   const rows = await query(
     "CONTENT",
     `SELECT a.id, a.filename, a.purpose, f.mime_type, f.kind, ${originalExists} AS "originalAvailable",
-      EXISTS (SELECT 1 FROM public.asset_blobs b
-        WHERE b.asset_id=a.id AND b.variant='PREVIEW' AND b.object_key=a.preview_key) AS "previewAvailable"
+      ${previewExists} AS "previewAvailable"
     FROM public.assets a JOIN public.asset_formats f ON f.id=a.format_id
     WHERE a.post_id=$1 AND a.status='READY' ORDER BY a.position`,
     [post.id],
@@ -117,8 +124,7 @@ export async function postMedia(post, caller) {
 
 export const coverColumns = `(
   SELECT a.id FROM public.assets a JOIN public.asset_formats f ON f.id=a.format_id
-  WHERE a.post_id=p.id AND a.status='READY' AND (p.price_vnd=0 OR a.purpose='PROMO')
-    AND f.kind IN ('IMAGE','VIDEO') AND ${originalExists}
+  WHERE a.post_id=p.id AND a.status='READY' AND f.kind IN ('IMAGE','VIDEO') AND ${coverAvailable}
   ORDER BY a.position LIMIT 1
 ) AS cover_id, ARRAY(
   SELECT DISTINCT f.kind FROM public.assets a JOIN public.asset_formats f ON f.id=a.format_id
@@ -128,7 +134,8 @@ export const coverColumns = `(
 ) AS genres`;
 
 export function withCoverKind(sql) {
-  return `SELECT entries.*, f.kind AS cover_kind FROM (${sql}) entries
+  return `SELECT entries.*, f.kind AS cover_kind,
+    COALESCE(entries.price_vnd>0 AND a.purpose='FULL',false) AS cover_is_preview FROM (${sql}) entries
     LEFT JOIN public.assets a ON a.id=entries.cover_id
     LEFT JOIN public.asset_formats f ON f.id=a.format_id`;
 }

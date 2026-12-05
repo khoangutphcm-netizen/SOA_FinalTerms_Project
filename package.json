@@ -9,7 +9,11 @@
   "scripts": {
     "start": "node --env-file-if-exists=.env start.mjs",
     "ngrok": "node --env-file-if-exists=.env start.mjs --ngrok",
-    "migrate:receipts": "node --env-file-if-exists=.env migrate-receipts.mjs"
+    "migrate:receipts": "node --env-file-if-exists=.env migrate-receipts.mjs",
+    "migrate:purchase-archive": "node --env-file-if-exists=.env migrate-purchase-archive.mjs",
+    "migrate:fingerprints": "node --env-file-if-exists=.env migrate-fingerprints.mjs",
+    "migrate:marketplace": "node --env-file-if-exists=.env migrate-marketplace.mjs",
+    "migrate:payouts": "node --env-file-if-exists=.env migrate-payouts.mjs"
   },
   "dependencies": {
     "nodemailer": "^10.6.1",

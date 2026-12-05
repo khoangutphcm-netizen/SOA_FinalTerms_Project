@@ -9,7 +9,7 @@ export async function adminPosts(requestedPage) {
   const page = Number.isSafeInteger(requestedPage) && requestedPage > 0 && requestedPage <= 100000 ? requestedPage : 1;
   const [posts, paid] = await Promise.all([
     query("CONTENT", withCoverKind(`
-      SELECT p.id,p.title,p.status,p.withdrawn_at,p.moderation_state,p.created_at,${coverColumns}
+      SELECT p.id,p.title,p.status,p.price_vnd,p.withdrawn_at,p.moderation_state,p.created_at,${coverColumns}
       FROM public.posts p ORDER BY p.created_at DESC,p.id LIMIT $1 OFFSET $2
     `) + " ORDER BY entries.created_at DESC,entries.id", [pageSize + 1, (page - 1) * pageSize]),
     sales().catch(() => null),

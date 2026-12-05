@@ -76,6 +76,24 @@ Chạy `npm run migrate:receipts` trên máy có cấu hình `COMMERCE_DATABASE_
 
 Người dùng mở **Tài khoản → Biên nhận**. Admin mở **Quản trị → Biên nhận** và có thể tìm theo mã biên nhận, mã đơn, mã giao dịch ví, mã tham chiếu hoặc mã người dùng. Commerce ghi biên nhận cho khoản nạp thành công hoặc đơn đã trả tiền. Identity dùng cấu hình SMTP ở trên để gửi email đến địa chỉ đã xác minh. Trạng thái chờ gửi, đã gửi, lỗi gửi hoặc thiếu email được hiển thị trong danh sách. Sau khi xử lý lỗi cấu hình hoặc cập nhật email, dùng **Gửi lại email** cho biên nhận phù hợp.
 
+### Kho tác phẩm đã mua
+
+Chạy `npm run migrate:purchase-archive` để tạo các bảng lưu trữ trong Content DB và duyệt quyền mua cũ từ Commerce. **Tài khoản → Đã mua** liệt kê tệp gốc đã lưu cho từng lần mua. Khi tác giả rút bài khỏi kho công khai, người mua vẫn tải được. Tệp của bài bị gỡ do kiểm duyệt được khóa theo trạng thái `TAKEN_DOWN`.
+
+### Kiểm tra repost khi phát hành
+
+Chạy `npm run migrate:fingerprints` trên máy có cấu hình Content DB và FFmpeg trước khi khởi động phiên bản có kiểm tra repost. Lệnh tạo bảng dấu vân tay và lập chỉ mục cho các tệp đã phát hành. Có thể chạy lại để tiếp tục bổ sung phần còn thiếu.
+
+Khi tác giả bấm **Phát hành**, Content so SHA-256 của mọi tệp với tệp đã phát hành của tài khoản khác. Ảnh được so thêm bằng pHash 64 bit ở ngưỡng Hamming tối đa 8. Nếu phát hiện trùng, bài ở lại bản nháp và người dùng thấy tên tệp cần thay. Ảnh gần như đồng màu dùng kiểm tra SHA-256. Video hiện được kiểm tra trùng nguyên tệp.
+
+### Phí sàn và đối soát
+
+Chạy `npm run migrate:marketplace` trước khi khởi động phiên bản có phí sàn. Luồng ví và Stripe hiện dùng tiền demo. Với đơn mới 100.000 ₫, Commerce giữ phí 20.000 ₫ và ghi 80.000 ₫ chờ trả người bán. Phí tối thiểu là 1 ₫ để ghi sổ theo đơn vị đồng. Thuế demo 10% được tính bên trong phí sàn, nên ví dụ này có 1.818 ₫ tiền thuế demo và 18.182 ₫ phí thuần. Tỷ lệ và số tiền được lưu theo từng đơn.
+
+**Quản trị → Phí sàn và đối soát** hiển thị từng đơn, phí thuần, thuế demo và tiền phải trả. Với đơn đủ ít nhất 14 ngày và đến kỳ cuối tháng theo giờ Việt Nam, Content tự kiểm tra mỗi 30 giây để chuyển khoản đủ điều kiện sang **Chờ chi trả**. Admin có thể duyệt sớm với lý do, giữ đơn do tranh chấp hoặc hoàn toàn bộ về ví. Đơn có tranh chấp hoặc tác phẩm đang kiểm duyệt cần được xử lý trước khi chuyển. Hoàn tiền giữ lịch sử đơn và thu lại quyền tải. **Tài khoản → Số dư** hiển thị riêng ví mua hàng, tiền bán chờ đối soát và tiền bán chờ chi trả.
+
+Chạy `npm run migrate:payouts` để mở bước chi trả demo. Người bán vào **Tài khoản → Chi trả** và gửi yêu cầu theo đơn đã đối soát. Admin mở **Quản trị → Chi trả** để duyệt hoặc từ chối kèm lý do. Yêu cầu được duyệt có mã chi trả demo và xuất hiện trong lịch sử của hai bên. Hoàn tiền trong lúc yêu cầu đang chờ sẽ hủy yêu cầu chi trả. Với đơn đã chi, xử lý thu hồi khoản chi trước khi hoàn cho người mua.
+
 ### Nạp ví qua Stripe sandbox
 
 1. Tạo hoặc chọn sandbox trên Stripe Dashboard, mở mục API keys và lấy secret key bắt đầu bằng `sk_test_` hoặc restricted key bắt đầu bằng `rk_test_`. Restricted key cần quyền tạo Checkout Session. Điền vào `STRIPE_SECRET_KEY` trong `.env`. Không đưa khóa lên Git hoặc gửi qua chat. `PCK_PUBLIC_URL` mặc định là `http://127.0.0.1:3100`; nếu demo qua tunnel HTTPS, đặt giá trị này thành URL gốc của tunnel.

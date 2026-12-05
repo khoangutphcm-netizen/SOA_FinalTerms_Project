@@ -1,4 +1,4 @@
-import { avatar, money, receiptsPage } from "./account-extras.js";
+import { avatar, coverSource, money, payoutsPage, receiptsPage } from "./account-extras.js";
 
 const roles = { USER: "Người dùng", ADMIN: "Quản trị viên" };
 const statuses = {
@@ -8,6 +8,52 @@ const statuses = {
 };
 const joinedOn = new Intl.DateTimeFormat("vi-VN", { dateStyle: "short" });
 const amountLabel = (amount) => (amount == null ? "-" : money(amount));
+
+async function marketplaceView({ api, esc, link }, params) {
+  const orderId = params.get("orderId") || "";
+  const { summary, orders, page, hasNext } = await api("admin-marketplace?" +
+    new URLSearchParams({ orderId, page: params.get("page") || "1" }));
+  const labels = { HELD: "Chờ đối soát", DISPUTED: "Đang tranh chấp",
+    SETTLED: "Chờ chi trả", REFUNDED: "Đã hoàn ví" };
+  const states = { HOLD: "Giữ do tranh chấp", RESUME: "Đóng tranh chấp",
+    SETTLE: "Chốt đối soát", SETTLE_EARLY: "Duyệt chi trả sớm", REFUND: "Hoàn toàn bộ về ví" };
+  const pageUrl = (target) => "#admin/marketplace?" + new URLSearchParams({ orderId, page: target });
+  const totals = [
+    ["Tổng tiền mua sau hoàn", summary.grossVnd],
+    ["Phí sàn sau thuế", summary.netFeeVnd],
+    ["Thuế phí sàn demo", summary.taxVnd],
+    ["Tiền bán chờ đối soát", summary.pendingVnd],
+    ["Sẵn sàng yêu cầu chi trả", summary.settledVnd],
+    ["Yêu cầu chi trả đang chờ", summary.requestedPayoutVnd],
+    ["Đã chi trả demo", summary.paidPayoutVnd],
+    ["Đã hoàn ví", summary.refundedVnd],
+  ];
+  return `<div class="stats admin-overview-stats">${totals.map(([label, value]) =>
+    `<div class="surface"><strong>${money(value)}</strong><span>${label}</span></div>`).join("")}</div>
+    <form id="marketplace-search" class="surface receipt-search" role="search">
+      <label>Mã đơn<input name="orderId" type="search" maxlength="36" value="${esc(orderId)}"></label>
+      <button class="btn dark" type="submit">Tìm đơn</button>
+    </form>
+    ${orders.length ? `<ul class="receipt-list">${orders.map((order) => {
+      const actions = { HELD: [order.due ? "SETTLE" : "SETTLE_EARLY","HOLD","REFUND"],
+        DISPUTED: ["RESUME","REFUND"], SETTLED: order.payout_state === "PAID" ? [] : ["REFUND"], REFUNDED: [] }[order.state];
+      return `<li class="surface receipt-record">
+        <div class="receipt-record-heading"><div><h3>${esc(order.post_title || "Đơn tác phẩm")}</h3>
+        <p class="muted">${esc(order.payout_state === "PAID" ? "Đã chi trả demo" : labels[order.state])} · ${esc(order.order_id)}</p></div><strong>${money(order.gross_vnd)}</strong></div>
+        <dl><dt>Phí sàn</dt><dd>${money(order.commission_vnd)} · Gồm ${money(order.tax_vnd)} thuế demo</dd>
+        <dt>Phần người bán</dt><dd>${money(order.seller_vnd)}</dd>
+        <dt>Kỳ đối soát từ</dt><dd>${joinedOn.format(new Date(order.release_at))}</dd></dl>
+        <details><summary>Mã đối chiếu</summary><dl><dt>Người mua</dt><dd>${esc(order.buyer_id)}</dd>
+          <dt>Người bán</dt><dd>${esc(order.seller_id)}</dd><dt>Tác phẩm</dt><dd>${esc(order.post_id)}</dd></dl></details>
+        ${actions.length ? `<form class="receipt-search" data-marketplace-order="${esc(order.order_id)}">
+          <label>Thao tác<select name="action">${actions.map(action => `<option value="${action}">${states[action]}</option>`).join("")}</select></label>
+          <label>Lý do<input name="reason" required maxlength="400"></label>
+          <button class="btn light" type="submit">Xác nhận</button><p role="status"></p>
+        </form>` : ""}
+      </li>`;
+    }).join("")}</ul>` : '<p class="muted">Không có đơn theo chính sách phí mới.</p>'}
+    ${pagination(page, hasNext, pageUrl, link, "Trang đối soát")}`;
+}
 
 function pagination(page, hasNext, pageUrl, link, label) {
   return page > 1 || hasNext
@@ -65,7 +111,7 @@ async function accountsView({ api, esc, empty, button, link }, params) {
       const locked = account.status === "DISABLED";
       const metrics = `<dl class="admin-account-metrics">
       <div><dt>Đã đăng</dt><dd>${account.postCount ?? "-"}</dd></div>
-      <div><dt>Doanh thu demo</dt><dd>${amountLabel(account.revenueVnd)}</dd></div>
+      <div><dt>Giá trị tác phẩm đã bán</dt><dd>${amountLabel(account.revenueVnd)}</dd></div>
       <div><dt>Số dư demo</dt><dd>${amountLabel(account.balanceVnd)}</dd></div>
     </dl>`;
       return `<tr>
@@ -111,7 +157,7 @@ async function postsView(
     .map((post) => {
       const preview =
         post.cover_id && post.moderation_state !== "TAKEN_DOWN"
-          ? `<img alt="" loading="lazy" src="/api/demo/media/${encodeURIComponent(post.cover_id)}${post.cover_kind === "VIDEO" ? "?thumbnail=1" : ""}">`
+          ? `<img alt="" loading="lazy" src="${coverSource(post)}${post.cover_kind === "VIDEO" ? "?thumbnail=1" : ""}">`
           : "";
       return `<li><a class="admin-post-heading" href="${postLink(post)}"><span class="admin-post-preview"><span>-</span>${preview}</span>
       <span><strong>${esc(post.title)}</strong><small>${esc(postStatus(post))}</small></span></a>
@@ -156,7 +202,7 @@ export async function admin(
       "Đăng nhập bằng tài khoản quản trị viên.",
       link("Tài khoản", "#account"),
     );
-  const data = ["accounts", "posts", "receipts"].includes(tab) ? null : await api("admin");
+  const data = ["accounts", "posts", "receipts", "marketplace", "payouts"].includes(tab) ? null : await api("admin");
   const list = (rows, format, msg) =>
     rows.length
       ? `<ul class="real-list surface">${rows.map(format).join("")}</ul>`
@@ -176,6 +222,8 @@ export async function admin(
   <button class="btn dark">${event.id ? "Lưu sự kiện" : "Tạo sự kiện"}</button><p role="status"></p></form>`;
   const views = {
     receipts: () => receiptsPage({ api, esc }, params, true),
+    marketplace: () => marketplaceView({ api, esc, link }, params),
+    payouts: () => payoutsPage({ api, esc }, params, true),
     accounts: () => accountsView({ api, esc, empty, button, link }, params),
     overview: () =>
       `<div class="stats admin-overview-stats">${[
@@ -183,7 +231,7 @@ export async function admin(
         [data.totals.published, "Đã phát hành"],
         [data.totals.premium, "Premium công khai"],
         [data.paid, "Đơn đã thanh toán"],
-        [money(data.revenueVnd), "Tổng doanh thu demo"],
+        [money(data.revenueVnd), "Tổng giá trị tác phẩm đã bán"],
       ]
         .map(
           ([count, label]) =>
@@ -217,6 +265,8 @@ export async function admin(
     ["overview", "Tổng quan"],
     ["accounts", "Tài khoản"],
     ["receipts", "Biên nhận"],
+    ["marketplace", "Phí sàn và đối soát"],
+    ["payouts", "Chi trả"],
     ["posts", "Tác phẩm"],
     ["genres", "Thể loại"],
     ["events", "Sự kiện"],

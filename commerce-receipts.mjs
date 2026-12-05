@@ -4,7 +4,8 @@ const pageSize = 25;
 export async function listReceipts(client, userId, search, page) {
   const { rows } = await client.query(
     `SELECT id,user_id,order_id,wallet_entry_id,provider,provider_reference,amount_vnd,post_title,
-            issued_at,email_state,recipient_email,sent_at
+            issued_at,email_state,recipient_email,sent_at,
+            (SELECT status FROM public.orders WHERE id=receipts.order_id) AS order_status
        FROM public.receipts
       WHERE ($1::uuid IS NULL OR user_id = $1)
         AND ($2 = '' OR strpos(lower(concat_ws(' ', id, order_id, wallet_entry_id,

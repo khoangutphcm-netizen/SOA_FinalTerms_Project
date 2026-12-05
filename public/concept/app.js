@@ -10,8 +10,10 @@ import { galleryCycleItems, galleryInterval, galleryFrame as renderGalleryFrame,
 import {
   avatar,
   avatarPayload,
+  coverSource,
   filterPurchases,
   money,
+  payoutsPage,
   profilePage,
   purchaseLibrary,
   receiptsPage,
@@ -154,9 +156,7 @@ function card(p, { quickSave = false, compact = false } = {}) {
       ? ["Hỗn hợp"]
       : types.map((k) => kindNames[k] || "Tệp");
   const cover =
-    p.status === "PUBLISHED" && p.cover_id
-      ? "/api/demo/media/" + encodeURIComponent(p.cover_id)
-      : "";
+    p.status === "PUBLISHED" ? coverSource(p) : "";
   const video = cover && p.cover_kind === "VIDEO";
   const paid = Number(p.price_vnd) > 0;
   const metadata = [...kinds, ...(p.genres || [])].join(" | ");
@@ -229,16 +229,11 @@ async function creatorPage(id, params) {
   }
 }
 function collectionCover(group) {
-  const covers = (
-    group.cover_ids ?? (group.cover_id ? [group.cover_id] : [])
-  ).slice(0, 3);
+  const covers = (group.cover_urls ?? []).slice(0, 3);
   return `<div class="visual real-cover collection-cover">${
     covers.length
       ? `<div class="collection-cover-panes">${covers
-          .map((id) => {
-            const source = "/api/demo/media/" + encodeURIComponent(id);
-            return `<span class="collection-cover-pane"><img src="${source}?thumbnail=1" data-fallback="${source}" alt="" loading="lazy"></span>`;
-          })
+          .map((url) => `<span class="collection-cover-pane"><img src="${esc(url)}?thumbnail=1" data-fallback="${esc(url)}" alt="" loading="lazy"></span>`)
           .join("")}</div>`
       : "<span>Chưa có ảnh bìa</span>"
   }</div>`;
@@ -507,7 +502,7 @@ function postActions(p) {
   );
 }
 function publishedEditor({ post, media, genres: assigned }, genres) {
-  const publicMedia = media.filter((file) => !file.premium);
+  const coverChoices = media.filter((file) => file.url && ["IMAGE", "VIDEO"].includes(file.kind));
   return (
     heading(
       "Sửa tác phẩm đã phát hành",
@@ -520,7 +515,7 @@ function publishedEditor({ post, media, genres: assigned }, genres) {
   <label>Mô tả<textarea name="description" maxlength="1000" rows="4">${esc(post.description)}</textarea></label>
   <label>Thể loại<select name="genre">${genreOptions(genres, assigned)}</select></label>
   <label>Ảnh đại diện<select name="cover"><option value="">Giữ ảnh đại diện hiện tại</option>
-   ${publicMedia.map((file) => `<option value="${esc(file.id)}">${esc(file.filename)}</option>`).join("")}</select></label>
+   ${coverChoices.map((file) => `<option value="${esc(file.id)}">${esc(file.filename)}${file.premium ? " · Premium" : ""}</option>`).join("")}</select></label>
   <label class="check"><input name="autoCycle" type="checkbox" ${post.auto_cycle ? "checked" : ""}> Tự chuyển ảnh và video mỗi 10 giây khi mở tác phẩm</label>
   <p class="muted">Tệp, trạng thái Premium và giá được giữ nguyên để người mua tiếp tục truy cập nội dung đã mua.</p>
   <button class="btn dark">Lưu thay đổi</button><p role="status" class="muted"></p></form>`
@@ -789,6 +784,7 @@ async function account(tab = "profile", query) {
     ["purchases", "Đã mua"],
     ["collections", "Bộ của tôi"],
     ["wallet", "Số dư"],
+    ["payouts", "Chi trả"],
     ["receipts", "Biên nhận"],
     ["revenue", "Doanh thu"],
   ];
@@ -818,6 +814,8 @@ async function account(tab = "profile", query) {
     content = purchaseLibrary((await api("purchases")).posts, esc, postLink);
   } else if (tab === "wallet") {
     content = walletPage(await api("wallet"), esc, query.get("post"), query.get("stripe"));
+  } else if (tab === "payouts") {
+    content = await payoutsPage({ api, esc }, query);
   } else if (tab === "receipts") {
     content = await receiptsPage({ api, esc }, query);
   } else if (tab === "revenue") {
@@ -1235,10 +1233,6 @@ app.addEventListener("click", async (event) => {
     const feedback = form.querySelector("#upload-feedback");
     feedback.textContent = "";
     if (uploadAction === "cover") {
-      if (entry.premium)
-        feedback.textContent =
-          "Tệp đã được chuyển sang công khai vì được chọn làm đại diện.";
-      entry.premium = false;
       uploadState.cover = entry;
     } else if (uploadAction === "remove") {
       if (!entry.id) URL.revokeObjectURL(entry.preview);
@@ -1249,11 +1243,6 @@ app.addEventListener("click", async (event) => {
           uploadState.files.find((file) => !file.video) ||
           uploadState.files[0] ||
           null;
-        if (uploadState.cover?.premium) {
-          uploadState.cover.premium = false;
-          feedback.textContent =
-            "Tệp đại diện mới đã được chuyển sang công khai.";
-        }
       }
     }
     renderUploadFiles(form);
@@ -1461,7 +1450,7 @@ app.addEventListener("change", (event) => {
   if (field.hasAttribute("data-upload-premium")) {
     const index = Number(field.dataset.uploadPremium);
     const entry = uploadState.files[index];
-    if (!entry || entry === uploadState.cover || uploadState.busy) return;
+    if (!entry || uploadState.busy) return;
     entry.premium = field.checked;
     renderUploadFiles(form);
     form
@@ -1601,6 +1590,44 @@ app.addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.target,
     data = new FormData(form);
+  if (form.id === "marketplace-search") {
+    const orderId = String(data.get("orderId") || "").trim();
+    go("admin/marketplace" + (orderId ? "?" + new URLSearchParams({ orderId }) : ""));
+    return;
+  }
+  if (form.dataset.payoutRequest || form.dataset.payoutDecision) {
+    const payoutId = form.dataset.payoutDecision;
+    const action = data.get("action");
+    if (action === "APPROVE" && !window.confirm("Xác nhận đã chi trả khoản demo này cho người bán?")) return;
+    const submit = form.querySelector("button");
+    submit.disabled = true;
+    try {
+      await json(payoutId ? "admin-payouts" : "payouts", "POST", payoutId
+        ? { payoutId, action, reason: data.get("reason") }
+        : { orderId: form.dataset.payoutRequest });
+      if (form.isConnected) render();
+    } catch (error) {
+      form.querySelector("[role=status]").textContent = error.message;
+      submit.disabled = false;
+    }
+    return;
+  }
+  if (form.dataset.marketplaceOrder) {
+    const action = data.get("action");
+    if (action === "REFUND" && !window.confirm("Hoàn toàn bộ tiền về ví người mua và thu quyền tải theo đơn này?")) return;
+    const submit = form.querySelector("button");
+    submit.disabled = true;
+    try {
+      await json("admin-marketplace", "POST", {
+        orderId: form.dataset.marketplaceOrder, action, reason: data.get("reason"),
+      });
+      if (form.isConnected) render();
+    } catch (error) {
+      form.querySelector("[role=status]").textContent = error.message;
+      submit.disabled = false;
+    }
+    return;
+  }
   if (form.dataset.receiptSearch) {
     const q = String(data.get("q") || "").trim();
     go(form.dataset.receiptSearch + (q ? "?" + new URLSearchParams({ q }) : ""));

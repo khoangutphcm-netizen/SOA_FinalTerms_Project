@@ -540,12 +540,6 @@ export async function handleDemo(req, res, path, send) {
     ) {
       return send(res, 400, { message: "Danh sách tệp Premium không hợp lệ." });
     }
-    if (premiumIndexes.has(cover)) {
-      return send(res, 400, {
-        message:
-          "Tệp đại diện phải công khai. Chọn tệp khác làm đại diện trước khi khóa tệp này.",
-      });
-    }
     if (premiumIndexes.size && !price)
       return send(res, 400, {
         message: "Nhập giá mua một lần cho các tệp Premium.",

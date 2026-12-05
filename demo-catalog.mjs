@@ -3,6 +3,8 @@ import { testPurchase } from "./content-purchase.mjs";
 import { groups, createCollection, myCollections, renameCollection, changeCollectionItem } from "./content-collections.mjs";
 import { adminDashboard, adminPosts, saveEvent } from "./content-admin.mjs";
 import { moderatePost } from "./content-moderation.mjs";
+import { checkPublication } from "./content-fingerprints.mjs";
+import { settleMarketplaceOrder, withClearedPost } from "./content-settlement.mjs";
 import { commerce } from "./commerce-client.mjs";
 import { sellerReport, sellerWallet } from "./content-sales.mjs";
 import { catalog, sendMedia } from "./content-discovery.mjs";
@@ -18,7 +20,9 @@ import {
   postById,
   hasFull,
   originalExists,
+  previewExists,
   postMedia,
+  retainsBuyerAccess,
   withCoverKind,
 } from "./content-shared.mjs";
 export {
@@ -42,22 +46,20 @@ async function publish(id, caller) {
         throw problem(409, "Không thể phát hành tác phẩm này.");
       if (post.status === "DRAFT") {
         const { rows } = await client.query(
-          `SELECT purpose,${originalExists} AS available FROM public.assets a WHERE post_id=$1 AND status='READY'`,
+          `SELECT purpose,position,${originalExists} AS available,${previewExists} AS preview
+            FROM public.assets a WHERE post_id=$1 AND status='READY' ORDER BY position`,
           [id],
         );
-        if (
-          !rows.some((file) => file.purpose === "FULL") ||
-          (Number(post.price_vnd) > 0 &&
-            !rows.some((file) => file.purpose === "PROMO"))
-        ) {
-          throw problem(
-            409,
-            "Tác phẩm cần có tệp đầy đủ sẵn sàng. Tác phẩm Premium cần thêm một tệp đại diện công khai.",
-          );
+        if (!rows.some((file) => file.purpose === "FULL")) {
+          throw problem(409, "Tác phẩm cần có tệp đầy đủ sẵn sàng.");
+        }
+        if (Number(post.price_vnd) > 0 && rows[0]?.purpose === "FULL" && !rows[0].preview) {
+          throw problem(409, "Ảnh hoặc video đại diện Premium cần có bản xem trước.");
         }
         if (rows.some((file) => !file.available)) {
           throw problem(409, "Một hoặc nhiều tệp gốc hiện không khả dụng.");
         }
+        await checkPublication(client, id, caller.id);
         await client.query(
           "UPDATE public.posts SET status='PUBLISHED',published_at=now() WHERE id=$1",
           [id],
@@ -195,8 +197,14 @@ async function library(kind, caller) {
           "/purchases?" + new URLSearchParams({ buyerId: caller.id }),
         );
   if (!rows.length) return [];
-  const files = purchased ? `, ARRAY(SELECT ${originalExists} FROM public.assets a
-    WHERE a.post_id=p.id AND a.status='READY' AND a.purpose='FULL') AS premium_available` : "";
+  const files = purchased ? `,
+    (SELECT title FROM public.purchased_post_archives WHERE post_id=p.id) AS archived_title,
+    ARRAY(SELECT ${originalExists} FROM public.assets a
+          WHERE a.post_id=p.id AND a.status='READY' AND a.purpose='FULL') AS premium_available,
+    ARRAY(SELECT jsonb_build_object('id',r.asset_id,'filename',r.filename)
+          FROM public.purchased_asset_archives r JOIN public.assets a ON a.id=r.asset_id
+          WHERE r.post_id=p.id AND a.status='READY' AND ${originalExists}
+          ORDER BY r.position,r.asset_id) AS archived_files` : "";
   const posts = await query(
     "CONTENT",
     withCoverKind(`SELECT ${postFields}, ${coverColumns}${files} FROM public.posts p
@@ -212,14 +220,17 @@ async function library(kind, caller) {
   });
   if (!purchased) return withPostAuthors(rows.map((row) => byId.get(row.post_id) || fallback(row)));
   return rows.map((row) => {
-    const { premium_available: files = [], ...post } = byId.get(row.post_id) || fallback(row);
+    const { premium_available: files = [], archived_files = [], archived_title, ...post } =
+      byId.get(row.post_id) || fallback(row);
     const canOpen = post.moderation_state !== "TAKEN_DOWN" &&
-      (post.status === "PUBLISHED" || Boolean(post.withdrawn_at) || post.moderation_state === "TEMP_HIDDEN");
+      (post.status === "PUBLISHED" || retainsBuyerAccess(post));
     const ready = canOpen ? files.filter(Boolean).length : 0;
     const downloadState = ready === 0 ? "UNAVAILABLE" : ready < files.length ? "PARTIAL" : "READY";
-    return { ...post, purchase: {
+    return { ...post, title: archived_title || post.title, purchase: {
       orderId: row.order_id, purchasedAt: row.purchased_at, amountVnd: row.amount_vnd,
       downloadState, canOpen,
+      archived: canOpen && post.status !== "PUBLISHED",
+      files: canOpen ? archived_files.map((file) => ({ filename: file.filename, url: mediaUrl(file.id) })) : [],
     } };
   });
 }
@@ -352,16 +363,16 @@ async function managePost(id, caller, method, input) {
         const {
           rows: [cover],
         } = await client.query(
-          `SELECT a.position,a.purpose,f.kind FROM public.assets a
+          `SELECT a.position,a.purpose,f.kind,${originalExists} AS available,${previewExists} AS preview FROM public.assets a
           JOIN public.asset_formats f ON f.id=a.format_id WHERE a.id=$1 AND a.post_id=$2 AND a.status='READY'`,
           [coverId, id],
         );
         if (
           !cover ||
-          !["IMAGE", "VIDEO"].includes(cover.kind) ||
-          (Number(post.price_vnd) > 0 && cover.purpose !== "PROMO")
+          !["IMAGE", "VIDEO"].includes(cover.kind) || !cover.available ||
+          (Number(post.price_vnd) > 0 && cover.purpose === "FULL" && !cover.preview)
         ) {
-          throw problem(400, "Chọn tệp công khai phù hợp làm đại diện.");
+          throw problem(400, "Chọn ảnh hoặc video khả dụng. Tệp Premium cần có bản xem trước.");
         }
         if (cover.position !== 1) {
           await client.query("SET CONSTRAINTS ALL DEFERRED");
@@ -459,6 +470,32 @@ export async function handleCatalog(req, res, path, send, caller, readJson) {
       requireUser();
       return send(res, 200, await sellerWallet(caller.id));
     }
+    if (path === "/api/demo/payouts" || path === "/api/demo/admin-payouts") {
+      const admin = path.endsWith("/admin-payouts");
+      if (admin) requireAdmin();
+      else requireUser();
+      const endpoint = admin ? "/admin/payouts" : "/payouts";
+      if (req.method === "GET") {
+        const filters = new URLSearchParams({ page: search.get("page") || "1" });
+        if (admin && search.has("payoutId")) filters.set("payoutId", search.get("payoutId"));
+        if (!admin) filters.set("buyerId", caller.id);
+        return send(res, 200, await commerce(endpoint + "?" + filters));
+      }
+      if (req.method === "POST") {
+        const input = (await readJson(req)) ?? {};
+        if (!admin) return send(res, 200, await commerce(endpoint, { orderId: input.orderId, sellerId: caller.id }));
+        if (!uuid.test(input.payoutId)) throw problem(400, "Mã yêu cầu chi trả không hợp lệ.");
+        const decide = () => commerce(endpoint, {
+          payoutId: input.payoutId, actorId: caller.id, action: input.action, reason: input.reason,
+        });
+        if (input.action !== "APPROVE") return send(res, 200, await decide());
+        const { payouts: [payout] } = await commerce(endpoint + "?" + new URLSearchParams({ payoutId: input.payoutId }));
+        if (!payout) throw problem(404, "Không tìm thấy yêu cầu chi trả.");
+        const result = payout.state === "PAID" ? await decide() : await withClearedPost(payout.post_id, decide);
+        return send(res, 200, result);
+      }
+      throw problem(405, "Phương thức không hợp lệ.");
+    }
     const receiptRoute = /^\/api\/demo\/(admin-)?receipts(?:\/(retry))?$/.exec(path);
     if (receiptRoute) {
       const [, admin, retry] = receiptRoute;
@@ -501,6 +538,26 @@ export async function handleCatalog(req, res, path, send, caller, readJson) {
     if (path === "/api/demo/admin" && req.method === "GET") {
       requireAdmin();
       return send(res, 200, await adminDashboard());
+    }
+    if (path === "/api/demo/admin-marketplace") {
+      requireAdmin();
+      if (req.method === "GET") {
+        const filters = new URLSearchParams({ page: search.get("page") || "1" });
+        const orderId = search.get("orderId")?.trim();
+        if (orderId) filters.set("orderId", orderId);
+        return send(res, 200, await commerce("/admin/marketplace?" + filters));
+      }
+      if (req.method === "POST") {
+        const { orderId, action, reason } = (await readJson(req)) ?? {};
+        if (!uuid.test(orderId)) throw problem(400, "Mã đơn không hợp lệ.");
+        const update = () => commerce("/admin/marketplace", { orderId, action, reason, actorId: caller.id });
+        if (!["SETTLE", "SETTLE_EARLY"].includes(action)) return send(res, 200, await update());
+        const { orders: [order] } = await commerce("/admin/marketplace?" + new URLSearchParams({ orderId }));
+        if (!order) throw problem(404, "Không tìm thấy đơn để đối soát.");
+        const result = await settleMarketplaceOrder(order, { action, reason, actorId: caller.id });
+        return send(res, 200, result);
+      }
+      throw problem(405, "Phương thức không hợp lệ.");
     }
     if (path === "/api/demo/admin-posts" && req.method === "GET") {
       requireAdmin();

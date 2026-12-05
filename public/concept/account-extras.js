@@ -3,6 +3,9 @@ export const money = (value) =>
     ? BigInt(value)
     : Number(value)
   ).toLocaleString("vi-VN") + " ₫";
+export const coverSource = (post) => post.cover_id
+  ? "/api/demo/" + (post.cover_is_preview ? "preview/" : "media/") + encodeURIComponent(post.cover_id)
+  : "";
 const date = (value) =>
   value
     ? new Date(value).toLocaleString("vi-VN", {
@@ -48,7 +51,7 @@ export async function receiptsPage({ api, esc }, params, admin = false) {
       ${entry.recipient_email ? `<dt>Email nhận</dt><dd>${esc(entry.recipient_email)}</dd>` : ""}
       ${entry.sent_at ? `<dt>Thời điểm gửi</dt><dd>${esc(date(entry.sent_at))}</dd>` : ""}
       </dl></details>
-      <div class="receipt-record-footer"><span>${esc(receiptEmailState[entry.email_state])}</span>
+      <div class="receipt-record-footer"><span>${entry.order_status === "REFUNDED" ? "Đã hoàn tiền về ví · " : ""}${esc(receiptEmailState[entry.email_state])}</span>
       ${retry ? `<form data-receipt-retry="${esc(entry.id)}" data-receipt-endpoint="${endpoint}">
         <button class="btn light" type="submit">Gửi lại email</button><p role="status"></p></form>` : ""}</div>
       </li>`;
@@ -137,6 +140,7 @@ export function walletPage(wallet, esc, returnPost, stripeStatus) {
         ADMIN_DEBIT: "Quản trị viên giảm số dư",
         PURCHASE: "Mua tác phẩm",
         SALE_EARNING: "Thu từ bán tác phẩm",
+        REFUND: "Hoàn tiền đơn mua",
       }[entry.kind];
       const credit = Number(entry.amount_vnd) > 0;
       return `<li><div><strong>${esc(label)}</strong>${entry.post_title ? `<span>${esc(entry.post_title)}</span>` : ""}<span>${esc(date(entry.created_at))}</span></div>
@@ -145,7 +149,7 @@ export function walletPage(wallet, esc, returnPost, stripeStatus) {
     })
     .join("");
   return `<div class="surface wallet-panel">
-    <div><h2>Số dư demo</h2><strong class="wallet-amount">${money(wallet.balanceVnd)}</strong>
+    <div><h2>Số dư mua tác phẩm</h2><strong class="wallet-amount">${money(wallet.balanceVnd)}</strong>
       <p class="muted">Chỉ dùng để mua thử trên PCK.</p></div>
     <form id="wallet-topup-form" class="wallet-topup">
       <label>Số tiền nạp (₫)<input type="number" name="amount" inputmode="numeric" min="${min}" max="${max}" step="1" placeholder="Ví dụ: 75000" required aria-describedby="wallet-topup-range">
@@ -155,8 +159,60 @@ export function walletPage(wallet, esc, returnPost, stripeStatus) {
     </form>
     ${stripeStatus === "success" ? '<p class="wallet-stripe-status muted" role="status">Đã quay lại từ Stripe. Số dư cập nhật sau khi PCK nhận được xác nhận thanh toán. Hãy tải lại trang để kiểm tra.</p>' : stripeStatus === "cancel" ? '<p class="wallet-stripe-status muted" role="status">Bạn đã hủy thanh toán Stripe.</p>' : ""}
     ${returnPost ? `<a href="#post/${encodeURIComponent(returnPost)}">Quay lại tác phẩm</a>` : ""}
-  </div><section class="surface wallet-history"><h2>Lịch sử giao dịch</h2>
+  </div><div class="stats" aria-label="Đối soát tiền bán">
+    <div class="surface"><strong>${money(wallet.pendingVnd ?? 0)}</strong><span>Tiền bán chờ đối soát</span></div>
+    <div class="surface"><strong>${money(wallet.settledVnd ?? 0)}</strong><span>Có thể yêu cầu chi trả</span></div>
+    <div class="surface"><strong>${money(wallet.requestedPayoutVnd ?? 0)}</strong><span>Đang chờ admin duyệt</span></div>
+    <div class="surface"><strong>${money(wallet.paidPayoutVnd ?? 0)}</strong><span>Đã chi trả demo</span></div>
+    ${wallet.nextReleaseAt ? `<div class="surface"><strong>${esc(date(wallet.nextReleaseAt))}</strong><span>Kỳ gần nhất có thể đối soát</span></div>` : ""}
+  </div><div class="button-row"><a class="btn light" href="#account/payouts">Chi trả tiền bán</a></div>
+    <section class="surface wallet-history"><h2>Lịch sử giao dịch</h2>
     ${ledger ? `<ul>${ledger}</ul>` : '<p class="muted">Chưa có giao dịch số dư.</p>'}</section>`;
+}
+
+const payoutLabels = {
+  AVAILABLE: "Có thể yêu cầu chi trả",
+  REQUESTED: "Chờ admin duyệt",
+  PAID: "Đã chi trả demo",
+  CANCELLED: "Yêu cầu đã đóng",
+};
+
+export async function payoutsPage({ api, esc }, params, admin = false) {
+  const route = admin ? "admin/payouts" : "account/payouts";
+  const { payouts, page, hasNext } = await api((admin ? "admin-payouts" : "payouts") +
+    "?" + new URLSearchParams({ page: params.get("page") || "1" }));
+  const items = payouts.map((payout) => `<li class="surface receipt-record">
+    <div class="receipt-record-heading">
+      <div><h3>${esc(payout.post_title || "Tác phẩm đã bán")}</h3>
+      <p class="muted">${esc(payoutLabels[payout.state])}</p></div>
+      <strong>${money(payout.amount_vnd)}</strong>
+    </div>
+    <dl><dt>Mã đơn</dt><dd>${esc(payout.order_id)}</dd>
+    ${admin ? `<dt>Người bán</dt><dd>${esc(payout.seller_id)}</dd>` : ""}
+    ${payout.id ? `<dt>Mã yêu cầu</dt><dd>${esc(payout.id)}</dd>` : ""}
+    ${payout.reference ? `<dt>Mã chi trả demo</dt><dd>${esc(payout.reference)}</dd>` : ""}
+    ${payout.requested_at ? `<dt>Ngày yêu cầu</dt><dd>${esc(date(payout.requested_at))}</dd>` : ""}
+    ${payout.reason ? `<dt>Ghi chú xử lý</dt><dd>${esc(payout.reason)}</dd>` : ""}</dl>
+    ${admin && payout.state === "REQUESTED" ? `<form class="receipt-search" data-payout-decision="${esc(payout.id)}">
+      <label>Thao tác<select name="action"><option value="APPROVE">Duyệt chi trả demo</option>
+      <option value="REJECT">Từ chối yêu cầu</option></select></label>
+      <label>Lý do<input name="reason" maxlength="400" required></label>
+      <button class="btn dark" type="submit">Xác nhận</button><p role="status"></p>
+    </form>` : ""}
+    ${!admin && payout.can_request ? `<form data-payout-request="${esc(payout.order_id)}">
+      <button class="btn dark" type="submit">Yêu cầu chi trả</button><p role="status"></p>
+    </form>` : ""}
+  </li>`).join("");
+  const pageLink = (index) => `#${route}?page=${index}`;
+  return `<section aria-label="Chi trả demo">
+    <p class="muted">Khoản chi được ghi nhận trong môi trường demo của PCK.</p>
+    ${items ? `<ul class="receipt-list">${items}</ul>` : '<p class="muted">Chưa có khoản chi trả phù hợp.</p>'}
+    ${page > 1 || hasNext ? `<nav class="admin-account-pager" aria-label="Trang chi trả">
+      ${page > 1 ? `<a class="btn light" href="${pageLink(page - 1)}">Trang trước</a>` : ""}
+      <span>Trang ${page}</span>
+      ${hasNext ? `<a class="btn light" href="${pageLink(page + 1)}">Trang sau</a>` : ""}
+    </nav>` : ""}
+  </section>`;
 }
 
 const reportDate = new Intl.DateTimeFormat("vi-VN", {
@@ -173,7 +229,7 @@ export function revenuePage(report, esc, postLink) {
     <div class="surface seller-sales-summary">
       <div><h2 id="seller-sales-title">Doanh thu</h2><p class="muted">${periodLabel} · Đơn đã thanh toán</p></div>
       <dl class="seller-sales-totals">
-        <div><dt>Doanh thu cả kỳ</dt><dd>${money(summary.revenueVnd)}</dd></div>
+        <div><dt>Phần người bán cả kỳ sau phí</dt><dd>${money(summary.revenueVnd)}</dd></div>
         <div><dt>Lượt bán</dt><dd>${summary.paidCount.toLocaleString("vi-VN")}</dd></div>
       </dl>
       <form id="revenue-period" class="revenue-filters revenue-period" aria-label="Chọn kỳ báo cáo">
@@ -208,7 +264,7 @@ export function revenueResults({ period, year, month, sort, q, page, lastPage, p
         <tbody>${posts.map((post) => {
           const latest = reportDate.format(new Date(post.lastSoldAt));
           const thumb = `<span class="revenue-thumb" aria-hidden="true">
-            ${post.cover_id ? `<img src="/api/demo/media/${encodeURIComponent(post.cover_id)}?thumbnail=1" alt="" loading="lazy">` : ""}
+            ${post.cover_id ? `<img src="${coverSource(post)}?thumbnail=1" alt="" loading="lazy">` : ""}
             ${post.cover_kind === "VIDEO" ? '<span class="revenue-video">Video</span>' : ""}
           </span>`;
           const title = `<span class="revenue-work-title">${esc(post.title)}</span>`;
@@ -247,13 +303,17 @@ export function purchaseLibrary(posts, esc, postLink) {
       const purchase = post.purchase;
       const cover =
         purchase.canOpen && post.cover_id
-          ? `<img src="/api/demo/media/${encodeURIComponent(post.cover_id)}?thumbnail=1" alt="" loading="lazy">`
+          ? `<img src="${coverSource(post)}?thumbnail=1" alt="" loading="lazy">`
           : "";
       return `<li class="purchase-row" data-purchase-title="${esc(searchText(post.title))}" data-download-state="${esc(purchase.downloadState)}" data-purchased-at="${new Date(purchase.purchasedAt).getTime()}" data-purchase-amount="${Number(purchase.amountVnd)}">
       <div class="purchase-cover"><span>Tác phẩm</span>${cover}</div><div>
-      <strong>${esc(post.title)}</strong><span class="purchase-state">${esc(downloadLabels[purchase.downloadState])}</span></div>
+      <strong>${esc(post.title)}</strong><span class="purchase-state">${esc(downloadLabels[purchase.downloadState])}</span>
+      ${purchase.archived ? "<span>Đã rút khỏi kho công khai</span>" : ""}</div>
       <div><span>${esc(date(purchase.purchasedAt))}</span><strong>${money(purchase.amountVnd)}</strong></div>
-      ${purchase.canOpen ? `<a class="btn light" href="${esc(postLink(post))}">${purchase.downloadState === "UNAVAILABLE" ? "Xem chi tiết" : "Mở và tải"}</a>` : ""}
+      ${purchase.canOpen ? `<a class="btn light" href="${esc(postLink(post))}">Xem chi tiết</a>` : ""}
+      ${purchase.files?.length ? `<details class="purchase-archived-files"><summary>Tải tệp đã mua (${purchase.files.length})</summary>
+        <ul>${purchase.files.map(({ filename, url }) =>
+          `<li><a href="${esc(url)}" download="${esc(filename)}">${esc(filename)}</a></li>`).join("")}</ul></details>` : ""}
     </li>`;
     })
     .join("");

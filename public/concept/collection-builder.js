@@ -1,3 +1,5 @@
+import { coverSource } from "./account-extras.js";
+
 export function createCollectionBuilder({ getUser, loginRequired, heading, esc, kindNames, api }) {
 function newCollection() {
   if (!getUser()) return loginRequired("Đăng nhập để tạo bộ sưu tập.");
@@ -63,9 +65,7 @@ function wireCollectionBuilder(form) {
   }
 
   function tile(post) {
-    const media = post.cover_id
-      ? "/api/demo/media/" + encodeURIComponent(post.cover_id)
-      : "";
+    const media = coverSource(post);
     const cover =
       media && post.cover_kind === "VIDEO" ? media + "?thumbnail=1" : media;
     const kinds = post.kinds ?? [];

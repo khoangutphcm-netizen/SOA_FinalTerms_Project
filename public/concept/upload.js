@@ -102,14 +102,14 @@ export function createUploadTools(uploadState, esc) {
             ? `<video src="${esc(entry.preview)}" data-upload-video="${index}" controls playsinline preload="metadata" aria-label="${name}"></video>`
             : `<img src="${esc(entry.preview)}" alt="${name}">`;
         return `<article class="upload-file">
-   <div class="upload-preview">${preview}<span class="upload-chip">${cover ? "Đại diện" : entry.premium ? "Premium" : "Công khai"}</span></div>
+   <div class="upload-preview">${preview}<span class="upload-chip">${cover ? (entry.premium ? "Đại diện · Premium" : "Đại diện") : entry.premium ? "Premium" : "Công khai"}</span></div>
    <div class="upload-file-meta"><strong title="${name}">${name}</strong><small>${entry.video ? "Video" : "Ảnh"} | ${fileSize(entry.file.size)}</small>${entry.video ? `<small data-video-duration>${hasDuration(entry.duration) ? "Thời lượng " + videoTime(entry.duration) : ""}</small>` : ""}</div>
    <div class="upload-file-actions">
     <button type="button" class="btn light" data-upload-action="cover" data-index="${index}" aria-label="Chọn ${name} làm đại diện" aria-pressed="${cover}">${cover ? "✓ Đại diện" : "Đặt đại diện"}</button>
     <button type="button" class="btn light" data-upload-action="remove" data-index="${index}" aria-label="Xóa ${name}">Xóa</button>
    </div>
-   <label class="upload-switch"><input type="checkbox" role="switch" data-upload-premium="${index}" aria-label="Premium cho ${name}" ${entry.premium ? "checked" : ""} ${cover ? "disabled" : ""}>
-   Premium ${cover ? "<small>Ảnh bìa công khai</small>" : ""}</label>
+   <label class="upload-switch"><input type="checkbox" role="switch" data-upload-premium="${index}" aria-label="Premium cho ${name}" ${entry.premium ? "checked" : ""}>
+   Premium ${cover && entry.premium ? "<small>Khách thấy bản bìa có watermark</small>" : ""}</label>
    ${
      entry.video && entry.premium
        ? `<div class="preview-time-controls"><label>Bắt đầu bản xem trước (giây)
@@ -247,7 +247,7 @@ export async function upload(
  <label class="check"><input name="autoCycle" type="checkbox" ${post?.auto_cycle ? "checked" : ""}> Tự chuyển ảnh và video mỗi 10 giây khi mở tác phẩm</label>
  <section id="upload-price" class="upload-price" hidden><label><span id="upload-price-label"></span>
  <input name="price" type="number" min="1" max="100000000" step="1" inputmode="numeric" placeholder="Ví dụ: 39000" value="${Number(post?.price_vnd) || ""}" disabled></label>
- <output id="upload-price-preview" aria-live="polite"></output><small>Một mức giá bằng VND để mở toàn bộ tệp được bật Premium. Các tệp khác vẫn xem miễn phí.</small></section>
+ <output id="upload-price-preview" aria-live="polite"></output><small>Một mức giá bằng VND mở toàn bộ tệp Premium. PCK giữ phí sàn 20%, phần người bán được ghi vào khoản chờ đối soát.</small></section>
  <button type="submit" class="btn primary">${post ? "Lưu bản nháp" : "Tải lên và lưu nháp"}</button><p data-submit-result role="status" class="muted"></p>
  </fieldset></form>`;
   return { html, draft };

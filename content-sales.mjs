@@ -73,11 +73,12 @@ export async function sellerReport(sellerId, search) {
   const page = Number.isSafeInteger(requestedPage) ? Math.min(lastPage, Math.max(1, requestedPage)) : 1;
   const visible = ranked.slice((page - 1) * pageSize, page * pageSize);
   const covers = visible.length ? await query("CONTENT", withCoverKind(`
-    SELECT p.id, ${coverColumns} FROM public.posts p
+    SELECT p.id,p.price_vnd, ${coverColumns} FROM public.posts p
     WHERE p.author_id=$1 AND p.id=ANY($2::uuid[]) AND p.moderation_state<>'TAKEN_DOWN'
       AND (p.status IN ('PUBLISHED','DRAFT') OR p.withdrawn_at IS NOT NULL OR p.moderation_state='TEMP_HIDDEN')
   `), [sellerId, visible.map(post => post.id)]) : [];
-  const previews = new Map(covers.map(({ id, cover_id, cover_kind }) => [id, { cover_id, cover_kind }]));
+  const previews = new Map(covers.map(({ id, cover_id, cover_kind, cover_is_preview }) =>
+    [id, { cover_id, cover_kind, cover_is_preview }]));
   return {
     ...filters, q: keyword, page, lastPage,
     summary: { paidCount, revenueVnd: String(revenueVnd) },

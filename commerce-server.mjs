@@ -2,11 +2,13 @@ import { createServer } from "node:http";
 import { bindHost, servicePort } from "./service-network.mjs";
 import { connect } from "./demo-accounts.mjs";
 import {
-  changeWallet, creditSeller, debitWallet, lockPurchaseWallets,
+  changeWallet, debitWallet,
   topUpLimits, topUpAmountMessage, validTopUpAmount, topUpWallet, walletSummary,
 } from "./commerce-wallet.mjs";
 import { createCheckout, handleStripeWebhook } from "./commerce-stripe.mjs";
 import { deliverReceipt, listReceipts, retryReceipt } from "./commerce-receipts.mjs";
+import { changeMarketplaceOrder, marketplaceReport, recordMarketplaceSplit, sellerSettlements } from "./commerce-marketplace.mjs";
+import { adminPayouts, decidePayout, requestPayout, sellerPayouts } from "./commerce-payouts.mjs";
 import { callService } from "./internal-services.mjs";
 import { createServiceMetrics } from "./grafana-prometheus/service-metrics.mjs";
 
@@ -96,9 +98,7 @@ async function recordTestPurchase(id, caller, expectedPrice, post) {
       }
       if (expectedPrice !== Number(post.price_vnd))
         throw problem(409, "Giá đã thay đổi. Hãy tải lại tác phẩm để xác nhận.");
-      await lockPurchaseWallets(client, caller.id, post.author_id);
       const balanceVnd = await debitWallet(client, caller.id, expectedPrice);
-      const sellerBalanceVnd = await creditSeller(client, post.author_id, expectedPrice);
       const {
         rows: [order],
       } = await client.query(
@@ -124,11 +124,7 @@ async function recordTestPurchase(id, caller, expectedPrice, post) {
          VALUES ($1,'PURCHASE',-$2::bigint,$3,$4,$5)`,
         [caller.id, expectedPrice, balanceVnd, order.id, id],
       );
-      await client.query(
-        `INSERT INTO public.wallet_entries (user_id,kind,amount_vnd,balance_after_vnd,sale_order_id,post_id)
-         VALUES ($1,'SALE_EARNING',$2,$3,$4,$5)`,
-        [post.author_id, expectedPrice, sellerBalanceVnd, order.id, id],
-      );
+      await recordMarketplaceSplit(client, order.id, expectedPrice);
       await client.query(
         "INSERT INTO public.entitlements (buyer_id,post_id,source_order_id) VALUES ($1,$2,$3)",
         [caller.id, id, order.id],
@@ -180,6 +176,33 @@ const server = createServer(async (req, res) => {
       }
       const buyerId = searchParams.get("buyerId");
       const postId = searchParams.get("postId");
+      if (pathname === "/payouts" || pathname === "/admin/payouts") {
+        const page = Number(searchParams.get("page") || 1);
+        const payoutId = searchParams.get("payoutId") || null;
+        if (!Number.isSafeInteger(page) || page < 1 || page > 10000 ||
+            (payoutId && !uuid.test(payoutId)) || (pathname === "/payouts" && !uuid.test(buyerId)))
+          throw problem(400, "Bộ lọc chi trả không hợp lệ.");
+        return send(res, 200, await withCommerceDb((client) => pathname === "/payouts"
+          ? sellerPayouts(client, buyerId, page)
+          : adminPayouts(client, page, payoutId)));
+      }
+      if (pathname === "/marketplace/due") {
+        const after = searchParams.get("after") || null;
+        if (after && !uuid.test(after)) throw problem(400, "Mốc đối soát không hợp lệ.");
+        return send(res, 200, await rows(
+          `SELECT t.order_id,o.post_id FROM public.platform_treasury t JOIN public.orders o ON o.id=t.order_id
+            WHERE t.state='HELD' AND t.release_at<=now() AND ($1::uuid IS NULL OR t.order_id>$1)
+            ORDER BY t.order_id LIMIT 25`, [after]));
+      }
+      if (pathname === "/admin/marketplace") {
+        const orderId = searchParams.get("orderId") || null;
+        const page = Number(searchParams.get("page") || 1);
+        if ((orderId && !uuid.test(orderId)) || !Number.isSafeInteger(page) || page < 1 || page > 10000)
+          throw problem(400, "Bộ lọc đối soát không hợp lệ.");
+        const result = await withCommerceDb((client) =>
+          marketplaceReport(client, { offset: (page - 1) * 25, orderId }));
+        return send(res, 200, { ...result, page });
+      }
       if (pathname === "/admin/receipts" || (pathname === "/receipts" && uuid.test(buyerId))) {
         const userId = pathname === "/receipts" ? buyerId : null;
         const page = Number(searchParams.get("page") || 1);
@@ -189,9 +212,11 @@ const server = createServer(async (req, res) => {
         return send(res, 200, await withCommerceDb((client) => listReceipts(client, userId, search, page)));
       }
       if (pathname === "/wallet" && uuid.test(buyerId)) {
-        const wallet = await withCommerceDb((client) =>
-          walletSummary(client, buyerId, searchParams.get("history") !== "0"),
-        );
+        const includeHistory = searchParams.get("history") !== "0";
+        const wallet = await withCommerceDb(async (client) => ({
+          ...await walletSummary(client, buyerId, includeHistory),
+          ...(includeHistory ? await sellerSettlements(client, buyerId) : {}),
+        }));
         return send(res, 200, { ...wallet, topUpLimits });
       }
       if (pathname === "/purchases" && uuid.test(buyerId)) {
@@ -235,15 +260,39 @@ const server = createServer(async (req, res) => {
           typeof includeSeller !== "boolean" || !reportDate(from) || !reportDate(to))
         throw problem(400, "Kỳ báo cáo hoặc danh sách tác phẩm không hợp lệ.");
       return send(res, 200, await rows(
-        `SELECT post_id, count(*)::int AS "paidCount", sum(amount_vnd)::text AS "revenueVnd",
-                max(paid_at) AS "lastSoldAt"
-         FROM public.orders WHERE status='PAID'
-           AND (($2::boolean AND seller_id=$1) OR (seller_id IS NULL AND post_id=ANY($3::uuid[])))
-           AND ($4::date IS NULL OR paid_at >= ($4::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'))
-           AND ($5::date IS NULL OR paid_at < ($5::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'))
-         GROUP BY post_id`,
+        `SELECT o.post_id, count(*)::int AS "paidCount",
+                sum(COALESCE(t.seller_vnd,o.amount_vnd))::text AS "revenueVnd", max(o.paid_at) AS "lastSoldAt"
+         FROM public.orders o LEFT JOIN public.platform_treasury t ON t.order_id=o.id
+         WHERE o.status='PAID'
+           AND (($2::boolean AND o.seller_id=$1) OR (o.seller_id IS NULL AND o.post_id=ANY($3::uuid[])))
+           AND ($4::date IS NULL OR o.paid_at >= ($4::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'))
+           AND ($5::date IS NULL OR o.paid_at < ($5::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'))
+         GROUP BY o.post_id`,
         [sellerId, includeSeller, legacyPostIds, from, to],
       ));
+    }
+    if (req.method === "POST" && pathname === "/payouts") {
+      const { orderId, sellerId } = (await readBody(req)) ?? {};
+      if (!uuid.test(orderId) || !uuid.test(sellerId))
+        throw problem(400, "Mã đơn hoặc người bán không hợp lệ.");
+      return send(res, 200, await withCommerceDb((client) => requestPayout(client, { orderId, sellerId })));
+    }
+    if (req.method === "POST" && pathname === "/admin/payouts") {
+      const { payoutId, actorId, action, reason } = (await readBody(req)) ?? {};
+      if (!uuid.test(payoutId) || !uuid.test(actorId) || !["APPROVE","REJECT"].includes(action) ||
+          typeof reason !== "string" || !reason.trim() || reason.length > 400)
+        throw problem(400, "Kiểm tra yêu cầu chi trả, thao tác và lý do.");
+      return send(res, 200, await withCommerceDb((client) =>
+        decidePayout(client, { payoutId, actorId, action, reason: reason.trim() })));
+    }
+    if (req.method === "POST" && pathname === "/admin/marketplace") {
+      const { orderId, actorId, action, reason } = (await readBody(req)) ?? {};
+      if (!uuid.test(orderId) || (!uuid.test(actorId) && !(action === "SETTLE" && actorId === null)) ||
+          !["HOLD","RESUME","SETTLE","SETTLE_EARLY","REFUND"].includes(action) ||
+          typeof reason !== "string" || !reason.trim() || reason.length > 400)
+        throw problem(400, "Kiểm tra mã đơn, thao tác và lý do đối soát.");
+      return send(res, 200, await withCommerceDb((client) =>
+        changeMarketplaceOrder(client, { orderId, actorId, action, reason: reason.trim() })));
     }
     if (req.method === "POST" && pathname === "/admin/wallet-balances") {
       const { userIds } = (await readBody(req)) ?? {};

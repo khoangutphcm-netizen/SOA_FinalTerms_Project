@@ -16,7 +16,7 @@ export const isCurrentVideoPreview = (key) => key?.startsWith(videoPreviewPrefix
 export const createPreviewKey = (video) =>
   (video ? videoPreviewPrefix : "neon/") + randomUUID() + (video ? ".mp4" : ".jpg");
 
-async function transform(bytes, video, { start = 0, limitPreview, args, cwd, timeout, maxBuffer }) {
+async function transform(bytes, video, { start = 0, limitPreview, args, cwd, timeout, maxBuffer, maxPixels }) {
   // FFmpeg must be able to seek even if the MP4 index is at the end of the file.
   const path = "/" + randomUUID();
   const input = createServer((req, res) => {
@@ -51,6 +51,7 @@ async function transform(bytes, video, { start = 0, limitPreview, args, cwd, tim
       "-nostdin", "-v", "error", "-protocol_whitelist", "http,tcp",
       ...(start ? ["-ss", String(start)] : []),
       ...(video ? ["-f", "mov", "-enable_drefs", "0"] : ["-f", "image2pipe"]),
+      ...(maxPixels ? ["-max_pixels", String(maxPixels)] : []),
       "-i", url,
       "-map", "0:v:0", "-an", "-map_metadata", "-1",
       ...frameLimit, ...args, "-abort_on", "empty_output_stream", "pipe:1",
@@ -61,6 +62,23 @@ async function transform(bytes, video, { start = 0, limitPreview, args, cwd, tim
     input.close();
     input.closeAllConnections();
   }
+}
+
+export async function fingerprintPixels(bytes) {
+  try {
+    const pixels = await transform(bytes, false, {
+      maxPixels: 64_000_000, timeout: 8000, maxBuffer: 4096,
+      args: ["-frames:v", "1", "-vf", "scale=32:32:flags=area,format=gray",
+        "-c:v", "rawvideo", "-threads:v", "1", "-f", "rawvideo"],
+    });
+    if (pixels.length === 1024) return pixels;
+  } catch (error) {
+    if (error.code === "ENOENT")
+      throw processError(503, "Service Content cần FFmpeg để kiểm tra ảnh trùng.");
+    if (error.killed || error.code === "EACCES")
+      throw processError(503, "Tạm thời không thể kiểm tra ảnh trùng. Hãy thử lại.");
+  }
+  throw processError(422, "Không đọc được ảnh để kiểm tra trùng lặp. Hãy thay ảnh và thử lại.");
 }
 
 const thumbnailJobs = new Map();
