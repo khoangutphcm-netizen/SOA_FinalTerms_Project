@@ -1,7 +1,7 @@
 import { createHash, randomBytes, randomUUID } from "node:crypto";
 import { connect } from "./demo-accounts.mjs";
 import { callService } from "./internal-services.mjs";
-import { imageFingerprint, makePreview } from "./media-preview.mjs";
+import { imageFingerprint, makePreview, previewKeyPrefix } from "./media-preview.mjs";
 import { originalExists, withDb } from "./content-shared.mjs";
 import { adminAccountMetrics } from "./content-admin.mjs";
 import { commerce } from "./commerce-client.mjs";
@@ -61,7 +61,7 @@ async function saveUpload(
     if (file.id) continue;
     const video = file.extension === "mp4";
     if (!video) file.fingerprint = await imageFingerprint(file.bytes);
-    file.previewBytes = await makePreview(file.bytes, video, video && file.premium ? file.previewStart : 0, userId);
+    file.previewBytes = await makePreview(file.bytes, video, video && file.premium ? file.previewStart : 0, file.premium);
     if (!video) file.previewFingerprint = await imageFingerprint(file.previewBytes);
   }
   const client = connect("CONTENT");
@@ -147,16 +147,17 @@ async function saveUpload(
       let previewBytes = file.previewBytes;
       let previewFingerprint = file.previewFingerprint;
       let preview = existing?.preview_key;
-      if (!existing?.preview_present || existing.preview_start_seconds !== start) {
+      const prefix = previewKeyPrefix(file.premium);
+      if (!existing?.preview_present || !preview?.startsWith(prefix) || existing.preview_start_seconds !== start) {
         if (existing) {
           const { rows: [blob] } = await client.query(
             "SELECT body FROM public.asset_blobs WHERE asset_id=$1 AND variant='ORIGINAL' AND object_key=$2",
             [file.id, original],
           );
-          previewBytes = await makePreview(blob.body, video, start, userId);
+          previewBytes = await makePreview(blob.body, video, start, file.premium);
           if (!video) previewFingerprint = await imageFingerprint(previewBytes);
         }
-        preview = "neon/" + randomUUID() + (video ? ".mp4" : ".jpg");
+        preview = prefix + randomUUID() + (video ? ".mp4" : ".jpg");
       }
       if (file.fingerprint) {
         const digest = createHash("sha256").update(file.bytes).digest();

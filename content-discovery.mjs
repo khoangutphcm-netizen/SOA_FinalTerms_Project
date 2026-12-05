@@ -1,5 +1,5 @@
 import { randomUUID } from "node:crypto";
-import { imageFingerprint, makePreview, makeThumbnail, queueMediaJob } from "./media-preview.mjs";
+import { imageFingerprint, makePreview, makeThumbnail, previewKeyPrefix, queueMediaJob } from "./media-preview.mjs";
 import { byteRange, rangeHeaders } from "./media-range.mjs";
 import {
   uuid,
@@ -63,27 +63,31 @@ export async function catalog(search, { authorId = null, limit = 25, start } = {
   );
 }
 
-async function preparePreview(id, asset, authorId) {
-  await queueMediaJob("preview:" + id + ":" + asset.original_key + ":" + asset.preview_start_seconds, async () => {
+async function preparePreview(id, asset, premium) {
+  const prefix = previewKeyPrefix(premium);
+  await queueMediaJob(prefix + id + ":" + asset.original_key + ":" + asset.preview_start_seconds, async () => {
     const [blob] = await query("CONTENT",
       "SELECT body FROM public.asset_blobs WHERE asset_id=$1 AND variant='ORIGINAL' AND object_key=$2",
       [id, asset.original_key]);
     if (!blob) throw problem(404, "Tệp gốc hiện không khả dụng.");
     const video = asset.mime_type === "video/mp4";
-    const preview = await makePreview(blob.body, video, asset.preview_start_seconds, authorId);
+    const preview = await makePreview(blob.body, video, asset.preview_start_seconds, premium);
     const fingerprint = video ? null : await imageFingerprint(preview);
-    const key = "neon/" + randomUUID() + (video ? ".mp4" : ".jpg");
+    const key = prefix + randomUUID() + (video ? ".mp4" : ".jpg");
     await query("CONTENT",
       `WITH updated AS (
          UPDATE public.assets SET preview_key=$3
          WHERE id=$1 AND original_key=$2 AND preview_key IS NOT DISTINCT FROM $4
-           AND preview_start_seconds=$7 AND status='READY' RETURNING id
+           AND preview_start_seconds=$7 AND purpose=$8 AND status='READY'
+           AND EXISTS (SELECT 1 FROM public.posts p WHERE p.id=assets.post_id AND p.price_vnd=$9)
+         RETURNING id
        )
        INSERT INTO public.asset_blobs (asset_id,variant,object_key,body,image_fingerprint)
        SELECT id,'PREVIEW',$3,$5,$6 FROM updated
        ON CONFLICT (asset_id,variant) DO UPDATE SET object_key=excluded.object_key,
          body=excluded.body,thumbnail=NULL,image_fingerprint=excluded.image_fingerprint`,
-      [id, asset.original_key, key, asset.preview_key, preview, fingerprint, asset.preview_start_seconds]);
+      [id, asset.original_key, key, asset.preview_key, preview, fingerprint,
+        asset.preview_start_seconds, asset.purpose, asset.post.price_vnd]);
   });
 }
 
@@ -114,9 +118,14 @@ export async function sendMedia(req, res, id, caller, preview = false, thumbnail
   const mime = preview && asset.mime_type !== "video/mp4" ? "image/jpeg" : asset.mime_type;
   if (!["image/jpeg", "image/png", "video/mp4"].includes(asset.mime_type))
     throw problem(415, "Tệp không được hỗ trợ.");
-  if (preview && !asset.object_key) {
-    await preparePreview(id, asset, post.author_id);
+  const premium = Number(post.price_vnd) > 0 && asset.purpose === "FULL";
+  if (preview && !asset.object_key?.startsWith(previewKeyPrefix(premium))) {
+    await preparePreview(id, asset, premium);
     [asset] = await getAsset(id, variant, thumbnail);
+    await authorizePost(asset?.post, caller);
+    const currentPremium = Number(asset.post.price_vnd) > 0 && asset.purpose === "FULL";
+    if (!asset.object_key?.startsWith(previewKeyPrefix(currentPremium)))
+      throw problem(409, "Bản xem trước vừa thay đổi. Hãy tải lại.");
   }
   if (!asset?.object_key) throw problem(404, "Tệp hiện không khả dụng.");
 

@@ -89,21 +89,37 @@ export async function imageFingerprint(bytes) {
   return hash;
 }
 
-export async function makePreview(bytes, video, start, creatorId) {
+export const previewKeyPrefix = (premium) => premium ? "neon/preview-v4-premium/" : "neon/preview-v2-public/";
+
+export async function makePreview(bytes, video, start, premium) {
   const windows = process.platform === "win32";
   const cwd = process.env.PCK_PREVIEW_FONT_DIR ||
     (windows ? (process.env.SystemRoot || "C:\\Windows") + "\\Fonts" : "/usr/share/fonts/truetype/dejavu");
   const font = process.env.PCK_PREVIEW_FONT_FILE || (windows ? "arial.ttf" : "DejaVuSans.ttf");
-  if (!/^[\w.-]+$/.test(font)) throw processError(503, "Tên phông chữ tạo bản xem trước không hợp lệ.");
+  if (premium && !/^[\w.-]+$/.test(font)) throw processError(503, "Tên phông chữ tạo bản xem trước không hợp lệ.");
   const size = video ? 480 : 640;
-  const label = creatorId ? "PCK " + creatorId.slice(-8) : "PCK PREVIEW";
-  const filter =
-    `scale='max(2,min(${size},iw))':'max(2,min(${size},ih))':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,` +
-    `drawtext=fontfile=${font}:text='${label}':fontsize='max(2,min(w/14,h/10))':fontcolor=white@0.72:borderw=1:bordercolor=black@0.55:x=(w-tw)/2:y=(h-th)/2`;
+  const scale = `scale='max(2,min(${size},iw))':'max(2,min(${size},ih))':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1`;
+  const filters = [scale];
+  if (premium) {
+    const rows = [
+      { y: 0.18, columns: [0.16, 0.50, 0.84] },
+      { y: 0.39, columns: [0.33, 0.67] },
+      { y: 0.61, columns: [0.16, 0.50, 0.84] },
+      { y: 0.82, columns: [0.33, 0.67] },
+    ];
+    for (const { y, columns } of rows) {
+      for (const x of columns) {
+        filters.push(
+          `drawtext=fontfile=${font}:text='PCK':fontsize='max(2,min(w,h)/13)':` +
+          `fontcolor=white@0.42:borderw=1:bordercolor=black@0.28:x=w*${x}-tw/2:y=h*${y}-th/2`,
+        );
+      }
+    }
+  }
   try {
     return await transform(bytes, video, {
-      start, cwd, timeout: 20000, maxBuffer: 10 * 1024 * 1024,
-      args: ["-vf", filter, ...(video
+      start, cwd: premium ? cwd : undefined, timeout: 20000, maxBuffer: 10 * 1024 * 1024,
+      args: ["-vf", filters.join(","), ...(video
         ? ["-t", "10", "-c:v", "libx264", "-preset", "veryfast", "-pix_fmt", "yuv420p", "-threads", "2",
           "-movflags", "+frag_keyframe+empty_moov+default_base_moof", "-f", "mp4"]
         : ["-frames:v", "1", "-c:v", "mjpeg", "-q:v", "5", "-f", "image2pipe"])],

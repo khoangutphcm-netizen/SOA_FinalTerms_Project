@@ -19,7 +19,7 @@ export function galleryFrame(media, i, { empty, esc, kindNames, showOriginal }) 
   else if (source && m.kind === "IMAGE")
     view = `<img src="${esc(source)}" alt="${esc(m.filename)}" ${original ? "" : 'draggable="false"'}>`;
   const state = original ? "Bản gốc" : source
-    ? (m.locked ? "Bản xem trước Premium" : "Bản xem trước có watermark")
+    ? (m.premium ? "Bản xem trước Premium" : "Bản xem trước")
     : "Tệp hiện không khả dụng";
   const toggle = m.url && m.previewUrl
     ? `<button type="button" class="btn light" data-gallery-original="${!original}">${original ? "Bản xem trước" : "Xem bản gốc"}</button>`
