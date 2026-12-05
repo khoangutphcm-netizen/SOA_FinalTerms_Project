@@ -76,11 +76,11 @@ export function walletPage(wallet, esc, returnPost, stripeStatus) {
   const ledger = wallet.history
     .map((entry) => {
       const label = {
-        TOP_UP: "Nạp thử",
+        TOP_UP: "Nạp ví",
         ADMIN_CREDIT: "Quản trị viên cộng tiền",
         ADMIN_DEBIT: "Quản trị viên giảm số dư",
         PURCHASE: "Mua tác phẩm",
-        SALE_EARNING: "Thu từ bán tác phẩm",
+        SALE_EARNING: "Tiền bán sau phí",
       }[entry.kind];
       const credit = Number(entry.amount_vnd) > 0;
       return `<li><div><strong>${esc(label)}</strong>${entry.post_title ? `<span>${esc(entry.post_title)}</span>` : ""}<span>${esc(date(entry.created_at))}</span></div>
@@ -89,13 +89,12 @@ export function walletPage(wallet, esc, returnPost, stripeStatus) {
     })
     .join("");
   return `<div class="surface wallet-panel">
-    <div><h2>Số dư demo</h2><strong class="wallet-amount">${money(wallet.balanceVnd)}</strong>
+    <div><h2>Ví PCK (demo)</h2><strong class="wallet-amount">${money(wallet.balanceVnd)}</strong>
       <p class="muted">Chỉ dùng để mua thử trên PCK.</p></div>
     <form id="wallet-topup-form" class="wallet-topup">
       <label>Số tiền nạp (₫)<input type="number" name="amount" inputmode="numeric" min="${min}" max="${max}" step="1" placeholder="Ví dụ: 75000" required aria-describedby="wallet-topup-range">
         <small id="wallet-topup-range" class="muted">${money(min)} – ${money(max)}</small></label>
-      <div class="button-row"><button type="submit" name="provider" value="demo" class="btn light">Nạp thử</button>
-      <button type="submit" name="provider" value="stripe" class="btn dark">Nạp thử qua Stripe</button></div><p role="status" class="muted"></p>
+      <div class="button-row"><button type="submit" class="btn dark">Nạp thử qua Stripe</button></div><p role="status" class="muted"></p>
     </form>
     ${stripeStatus === "success" ? '<p class="wallet-stripe-status muted" role="status">Đã quay lại từ Stripe. Số dư cập nhật sau khi PCK nhận được xác nhận thanh toán. Hãy tải lại trang để kiểm tra.</p>' : stripeStatus === "cancel" ? '<p class="wallet-stripe-status muted" role="status">Bạn đã hủy thanh toán Stripe.</p>' : ""}
     ${returnPost ? `<a href="#post/${encodeURIComponent(returnPost)}">Quay lại tác phẩm</a>` : ""}

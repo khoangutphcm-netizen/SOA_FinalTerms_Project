@@ -3,7 +3,7 @@ import { bindHost, servicePort } from "./service-network.mjs";
 import { connect } from "./demo-accounts.mjs";
 import {
   changeWallet, creditSeller, debitWallet, lockPurchaseWallets,
-  topUpLimits, topUpAmountMessage, validTopUpAmount, topUpWallet, walletSummary,
+  topUpLimits, topUpWallet, walletSummary,
 } from "./commerce-wallet.mjs";
 import { createCheckout, handleStripeWebhook } from "./commerce-stripe.mjs";
 import { createServiceMetrics } from "./grafana-prometheus/service-metrics.mjs";
@@ -96,15 +96,17 @@ async function recordTestPurchase(id, caller, expectedPrice, post) {
         throw problem(409, "Giá đã thay đổi. Hãy tải lại tác phẩm để xác nhận.");
       await lockPurchaseWallets(client, caller.id, post.author_id);
       const balanceVnd = await debitWallet(client, caller.id, expectedPrice);
-      const sellerBalanceVnd = await creditSeller(client, post.author_id, expectedPrice);
+      const sellerBalanceVnd = sellerNet ? await creditSeller(client, post.author_id, sellerNet) : null;
       const {
         rows: [order],
       } = await client.query(
+      const platformFee = Math.ceil(expectedPrice / 10);
+      const sellerNet = expectedPrice - platformFee;
         `
-        INSERT INTO public.orders (buyer_id,post_id,amount_vnd,seller_id,provider,expires_at)
-        VALUES ($1,$2,$3,$4,'PCK_WALLET_TEST',now()+interval '15 minutes')
+        INSERT INTO public.orders (buyer_id,post_id,amount_vnd,seller_id,platform_fee_vnd,provider,expires_at)
+        VALUES ($1,$2,$3,$4,$5,'PCK_WALLET_TEST',now()+interval '15 minutes')
         ON CONFLICT (buyer_id,post_id) WHERE status='PENDING' DO NOTHING RETURNING id`,
-        [caller.id, id, post.price_vnd, post.author_id],
+        [caller.id, id, expectedPrice, post.author_id, platformFee],
       );
       if (!order) throw problem(409, "Đã có một đơn đang chờ cho tác phẩm này.");
       await client.query(
@@ -125,9 +127,9 @@ async function recordTestPurchase(id, caller, expectedPrice, post) {
       await client.query(
         `INSERT INTO public.wallet_entries (user_id,kind,amount_vnd,balance_after_vnd,sale_order_id,post_id)
          VALUES ($1,'SALE_EARNING',$2,$3,$4,$5)`,
-        [post.author_id, expectedPrice, sellerBalanceVnd, order.id, id],
+        [post.author_id, sellerNet, sellerBalanceVnd, order.id, id],
       );
-      await client.query(
+      if (sellerNet) await client.query(
         "INSERT INTO public.entitlements (buyer_id,post_id,source_order_id) VALUES ($1,$2,$3)",
         [caller.id, id, order.id],
       );
@@ -249,16 +251,6 @@ const server = createServer(async (req, res) => {
         changeWallet(client, buyerId.toLowerCase(), balance - expectedBalance, requestId.toLowerCase(), {
           actorId: actorId.toLowerCase(), expectedBalance,
         }),
-      ));
-    }
-    if (req.method === "POST" && pathname === "/wallet/top-up") {
-      const { buyerId, amount, requestId } = (await readBody(req)) ?? {};
-      if (typeof buyerId !== "string" || !uuid.test(buyerId) ||
-          typeof requestId !== "string" || !uuid.test(requestId) || !validTopUpAmount(amount)) {
-        throw problem(400, topUpAmountMessage);
-      }
-      return send(res, 200, await withCommerceDb((client) =>
-        topUpWallet(client, buyerId, amount, requestId),
       ));
     }
     if (req.method === "POST" && pathname === "/test-purchase") {

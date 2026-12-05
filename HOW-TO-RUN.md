@@ -43,7 +43,7 @@ Mở URL HTTPS được in sau dòng `PCK ngrok`. Lệnh này chạy cả PCK l�
 4. **Thử nạp.** Vào **Tài khoản → Số dư**, nhập số tiền rồi chọn **Nạp qua Stripe test**. Dùng thẻ test `4242 4242 4242 4242`, ngày hết hạn trong tương lai và CVC `123`.
 5. **Kiểm tra kết quả.** Terminal Stripe cần hiện `checkout.session.completed` trả **HTTP 200**. Tải lại trang Số dư để kiểm tra số tiền đã tăng và có dòng giao dịch trong lịch sử.
 
-Khi xong, dùng **Ctrl+C** ở cả hai terminal. Nếu chỉ dùng nút **Nạp thử**, chỉ cần chạy PCK.
+Khi xong, dùng **Ctrl+C** ở cả hai terminal.
 
 ### Ngrok với webhook đăng ký trên Stripe Dashboard
 

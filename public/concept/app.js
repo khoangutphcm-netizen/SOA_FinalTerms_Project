@@ -661,7 +661,7 @@ async function detail(id) {
  ${
    published && locked
      ? purchaseAvailable
-       ? `<p>Một lần mua mở khóa ${premiumCount} tệp Premium.</p>${walletDetails}${balance === null || balance >= amount ? `<div class="detail-purchase">${button(user ? "Mua bằng số dư demo" : "Đăng nhập để mua", "test-purchase", id, post.price_vnd)}<p class="purchase-status" role="status"></p></div>` : ""}`
+       ? `<p>Một lần mua mở khóa ${premiumCount} tệp Premium.</p>${walletDetails}${balance === null || balance >= amount ? `<div class="detail-purchase">${button(user ? "Mua qua ví PCK" : "Đăng nhập để mua", "test-purchase", id, post.price_vnd)}<p class="purchase-status" role="status"></p></div>` : ""}`
        : "<p>Tạm dừng mua vì có tệp Premium không khả dụng.</p>"
      : ""
  }
@@ -1812,34 +1812,23 @@ app.addEventListener("submit", async (event) => {
       render();
     } else if (form.id === "wallet-topup-form") {
       const amount = Number(data.get("amount"));
-      const stripe = event.submitter?.value === "stripe";
-      const key = `pck-topup-${stripe ? "stripe-" : ""}${user.id}-${amount}`;
+      const key = `pck-topup-stripe-${user.id}-${amount}`;
       try {
         const result = await json(
-          stripe ? "wallet/stripe-checkout" : "wallet/top-up",
+          "wallet/stripe-checkout",
           "POST",
           { amount, requestId: topupRequestId(key) },
         );
-        if (stripe) {
-          const url = new URL(result.url);
-          if (
-            url.protocol !== "https:" ||
-            url.hostname !== "checkout.stripe.com"
-          )
-            throw new Error("Địa chỉ Stripe Checkout không hợp lệ.");
-          topupRequestId(key, true);
-          location.assign(url.href);
-          return;
-        }
+        const url = new URL(result.url);
+        if (url.protocol !== "https:" || url.hostname !== "checkout.stripe.com")
+          throw new Error("Địa chỉ Stripe Checkout không hợp lệ.");
+        topupRequestId(key, true);
+        location.assign(url.href);
       } catch (error) {
         if (error.status >= 400 && error.status < 500 && error.status !== 408)
           topupRequestId(key, true);
         throw error;
       }
-      topupRequestId(key, true);
-      if (!form.isConnected) return;
-      notice(`Đã nạp thử ${money(amount)}.`);
-      render();
     } else if (form.id === "collection-rename-form") {
       await json("collections/" + encodeURIComponent(form.dataset.id), "PUT", {
         title: data.get("title"),

@@ -7,6 +7,7 @@ CREATE TABLE
         seller_id uuid, -- Identity.users.id at purchase time, NULL for older orders
         post_id uuid NOT NULL, -- Content.posts.id
         amount_vnd bigint NOT NULL CHECK (amount_vnd > 0),
+        platform_fee_vnd bigint NOT NULL DEFAULT 0,
         provider text NOT NULL CHECK (trim(provider) <> ''),
         provider_transaction_id text,
         status text NOT NULL DEFAULT 'PENDING' CHECK (
@@ -26,6 +27,7 @@ CREATE TABLE
         UNIQUE (provider, provider_transaction_id),
         UNIQUE (id, buyer_id, post_id),
         CONSTRAINT orders_seller_post_key UNIQUE (id, seller_id, post_id),
+        CONSTRAINT orders_platform_fee_check CHECK (platform_fee_vnd BETWEEN 0 AND amount_vnd),
         CONSTRAINT orders_distinct_seller_check CHECK (
             seller_id IS NULL
             OR seller_id <> buyer_id

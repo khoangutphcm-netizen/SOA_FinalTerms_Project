@@ -24,3 +24,10 @@ test('administration rejects guests and regular users', async () => {
     assert.equal((await request(`/api/demo/admin-post/${postId}`, 'PUT', caller)).status, 403);
   }
 });
+
+test('wallets have no self-credit or user transfer endpoint', async () => {
+  const caller = { id: postId, role: 'USER' };
+  for (const action of ['top-up', 'transfer']) {
+    assert.equal((await request('/api/demo/wallet/' + action, 'POST', caller)).status, 404);
+  }
+});
