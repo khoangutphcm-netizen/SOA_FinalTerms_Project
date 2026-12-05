@@ -124,11 +124,14 @@ export function revenuePage(report, esc, postLink) {
         : `Tháng ${month}/${year}`;
   return `<section class="account-revenue" aria-labelledby="seller-sales-title">
     <div class="surface seller-sales-summary">
-      <div><h2 id="seller-sales-title">Doanh thu</h2><p class="muted">${periodLabel} · Đơn đã thanh toán</p></div>
+      <div><h2 id="seller-sales-title">Doanh thu</h2><p class="muted">${periodLabel} | Đơn đã thanh toán</p></div>
       <dl class="seller-sales-totals">
-        <div><dt>Doanh thu cả kỳ</dt><dd>${money(summary.revenueVnd)}</dd></div>
+        <div><dt>Tiền thực nhận</dt><dd>${money(summary.revenueVnd)}</dd></div>
+        <div><dt>Tổng giá bán</dt><dd>${money(summary.grossVnd)}</dd></div>
+        <div><dt>Phí PCK</dt><dd>${money(summary.platformFeeVnd)}</dd></div>
         <div><dt>Lượt bán</dt><dd>${summary.paidCount.toLocaleString("vi-VN")}</dd></div>
       </dl>
+      ${BigInt(summary.uncreditedVnd ?? "0") > 0n ? `<p class="muted">${money(summary.uncreditedVnd)} từ đơn cũ chưa được ghi vào ví.</p>` : ""}
       <form id="revenue-period" class="revenue-filters revenue-period" aria-label="Chọn kỳ báo cáo">
       <label>Kỳ báo cáo<select name="period">${options(
         [
@@ -176,7 +179,7 @@ export function revenueResults(
       ? `<div class="surface revenue-table-wrap">
       <table class="revenue-table" aria-label="Doanh thu theo tác phẩm">
         <thead><tr><th scope="col">Tác phẩm</th><th scope="col">Lượt bán</th>
-          <th scope="col">Doanh thu</th><th scope="col" class="revenue-date">Bán gần nhất</th></tr></thead>
+          <th scope="col">Thực nhận</th><th scope="col" class="revenue-date">Bán gần nhất</th></tr></thead>
         <tbody>${posts
           .map((post) => {
             const latest = reportDate.format(new Date(post.lastSoldAt));

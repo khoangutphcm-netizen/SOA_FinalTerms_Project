@@ -37,6 +37,8 @@ export async function sellerReport(sellerId, search) {
   const posts = new Map();
   let paidCount = 0;
   let revenueVnd = 0n;
+  let grossVnd = 0n;
+  let platformFeeVnd = 0n;
   // Legacy orders are attributed to the original post owner. Only the first request includes new orders.
   for (let start = 0; start < Math.max(1, ids.length); start += 90) {
     const sales = await commerce("/sales/report", {
@@ -53,6 +55,8 @@ export async function sellerReport(sellerId, search) {
       posts.set(id, post);
       paidCount += sale.paidCount;
       revenueVnd += amount;
+      grossVnd += BigInt(sale.grossVnd);
+      platformFeeVnd += BigInt(sale.platformFeeVnd);
     }
   }
   const revenueOrder = (a, b) => {
@@ -80,7 +84,9 @@ export async function sellerReport(sellerId, search) {
   const previews = new Map(covers.map(({ id, cover_id, cover_kind }) => [id, { cover_id, cover_kind }]));
   return {
     ...filters, q: keyword, page, lastPage,
-    summary: { paidCount, revenueVnd: String(revenueVnd) },
+    summary: { paidCount, revenueVnd: String(revenueVnd),
+      grossVnd: String(grossVnd), platformFeeVnd: String(platformFeeVnd),
+      uncreditedVnd: String(grossVnd - platformFeeVnd - revenueVnd) },
     posts: visible.map(post => ({ ...post, ...previews.get(post.id),
       canOpen: previews.has(post.id), revenueVnd: String(post.revenueVnd) })),
   };

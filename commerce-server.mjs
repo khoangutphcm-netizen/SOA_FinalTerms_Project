@@ -31,12 +31,18 @@ async function rows(sql, params) {
   );
 }
 
+const salesAmounts = `sum(o.amount_vnd)::text AS "grossVnd",
+  sum(o.platform_fee_vnd)::text AS "platformFeeVnd",
+  coalesce(sum(w.amount_vnd),0)::text AS "revenueVnd"`;
+const salesOrders = `public.orders o
+  LEFT JOIN public.wallet_entries w ON w.sale_order_id=o.id AND w.kind='SALE_EARNING'`;
+
 function paidSales(postIds = null) {
   return rows(
-    `SELECT post_id,count(*)::int AS "paidCount",sum(amount_vnd)::text AS "revenueVnd"
-     FROM public.orders WHERE status='PAID'
-     ${postIds ? "AND post_id=ANY($1::uuid[])" : ""}
-     GROUP BY post_id`,
+    `SELECT o.post_id,count(*)::int AS "paidCount",${salesAmounts}
+     FROM ${salesOrders} WHERE o.status='PAID'
+     ${postIds ? "AND o.post_id=ANY($1::uuid[])" : ""}
+     GROUP BY o.post_id`,
     postIds ? [postIds] : [],
   );
 }
@@ -94,14 +100,14 @@ async function recordTestPurchase(id, caller, expectedPrice, post) {
       }
       if (expectedPrice !== Number(post.price_vnd))
         throw problem(409, "Giá đã thay đổi. Hãy tải lại tác phẩm để xác nhận.");
+      const platformFee = Math.ceil(expectedPrice / 10);
+      const sellerNet = expectedPrice - platformFee;
       await lockPurchaseWallets(client, caller.id, post.author_id);
       const balanceVnd = await debitWallet(client, caller.id, expectedPrice);
       const sellerBalanceVnd = sellerNet ? await creditSeller(client, post.author_id, sellerNet) : null;
       const {
         rows: [order],
       } = await client.query(
-      const platformFee = Math.ceil(expectedPrice / 10);
-      const sellerNet = expectedPrice - platformFee;
         `
         INSERT INTO public.orders (buyer_id,post_id,amount_vnd,seller_id,platform_fee_vnd,provider,expires_at)
         VALUES ($1,$2,$3,$4,$5,'PCK_WALLET_TEST',now()+interval '15 minutes')
@@ -124,12 +130,12 @@ async function recordTestPurchase(id, caller, expectedPrice, post) {
          VALUES ($1,'PURCHASE',-$2::bigint,$3,$4,$5)`,
         [caller.id, expectedPrice, balanceVnd, order.id, id],
       );
-      await client.query(
+      if (sellerNet) await client.query(
         `INSERT INTO public.wallet_entries (user_id,kind,amount_vnd,balance_after_vnd,sale_order_id,post_id)
          VALUES ($1,'SALE_EARNING',$2,$3,$4,$5)`,
         [post.author_id, sellerNet, sellerBalanceVnd, order.id, id],
       );
-      if (sellerNet) await client.query(
+      await client.query(
         "INSERT INTO public.entitlements (buyer_id,post_id,source_order_id) VALUES ($1,$2,$3)",
         [caller.id, id, order.id],
       );
@@ -222,13 +228,13 @@ const server = createServer(async (req, res) => {
           typeof includeSeller !== "boolean" || !reportDate(from) || !reportDate(to))
         throw problem(400, "Kỳ báo cáo hoặc danh sách tác phẩm không hợp lệ.");
       return send(res, 200, await rows(
-        `SELECT post_id, count(*)::int AS "paidCount", sum(amount_vnd)::text AS "revenueVnd",
-                max(paid_at) AS "lastSoldAt"
-         FROM public.orders WHERE status='PAID'
-           AND (($2::boolean AND seller_id=$1) OR (seller_id IS NULL AND post_id=ANY($3::uuid[])))
-           AND ($4::date IS NULL OR paid_at >= ($4::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'))
-           AND ($5::date IS NULL OR paid_at < ($5::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'))
-         GROUP BY post_id`,
+        `SELECT o.post_id, count(*)::int AS "paidCount", ${salesAmounts},
+                max(o.paid_at) AS "lastSoldAt"
+         FROM ${salesOrders} WHERE o.status='PAID'
+           AND (($2::boolean AND o.seller_id=$1) OR (o.seller_id IS NULL AND o.post_id=ANY($3::uuid[])))
+           AND ($4::date IS NULL OR o.paid_at >= ($4::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'))
+           AND ($5::date IS NULL OR o.paid_at < ($5::date::timestamp AT TIME ZONE 'Asia/Ho_Chi_Minh'))
+         GROUP BY o.post_id`,
         [sellerId, includeSeller, legacyPostIds, from, to],
       ));
     }

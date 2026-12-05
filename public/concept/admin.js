@@ -65,7 +65,7 @@ async function accountsView({ api, esc, empty, button, link }, params) {
       const locked = account.status === "DISABLED";
       const metrics = `<dl class="admin-account-metrics">
       <div><dt>Đã đăng</dt><dd>${account.postCount ?? "-"}</dd></div>
-      <div><dt>Doanh thu demo</dt><dd>${amountLabel(account.revenueVnd)}</dd></div>
+      <div><dt>Tiền bán thực nhận</dt><dd>${amountLabel(account.revenueVnd)}</dd></div>
       <div><dt>Số dư demo</dt><dd>${amountLabel(account.balanceVnd)}</dd></div>
     </dl>`;
       return `<tr>
@@ -182,7 +182,7 @@ export async function admin(
         [data.totals.published, "Đã phát hành"],
         [data.totals.premium, "Premium công khai"],
         [data.paid, "Đơn đã thanh toán"],
-        [money(data.revenueVnd), "Tổng doanh thu demo"],
+        [money(data.revenueVnd), "Tổng tiền creator thực nhận"],
       ]
         .map(
           ([count, label]) =>
