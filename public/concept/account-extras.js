@@ -135,7 +135,7 @@ export function walletPage(wallet, esc, returnPost, stripeStatus) {
   const ledger = wallet.history
     .map((entry) => {
       const label = {
-        TOP_UP: "Nạp thử",
+        TOP_UP: "Nạp ví",
         ADMIN_CREDIT: "Quản trị viên cộng tiền",
         ADMIN_DEBIT: "Quản trị viên giảm số dư",
         PURCHASE: "Mua tác phẩm",
@@ -154,8 +154,7 @@ export function walletPage(wallet, esc, returnPost, stripeStatus) {
     <form id="wallet-topup-form" class="wallet-topup">
       <label>Số tiền nạp (₫)<input type="number" name="amount" inputmode="numeric" min="${min}" max="${max}" step="1" placeholder="Ví dụ: 75000" required aria-describedby="wallet-topup-range">
         <small id="wallet-topup-range" class="muted">${money(min)} – ${money(max)}</small></label>
-      <div class="button-row"><button type="submit" name="provider" value="demo" class="btn light">Nạp thử</button>
-      <button type="submit" name="provider" value="stripe" class="btn dark">Nạp thử qua Stripe</button></div><p role="status" class="muted"></p>
+      <div class="button-row"><button type="submit" class="btn dark">Nạp thử qua Stripe</button></div><p role="status" class="muted"></p>
     </form>
     ${stripeStatus === "success" ? '<p class="wallet-stripe-status muted" role="status">Đã quay lại từ Stripe. Số dư cập nhật sau khi PCK nhận được xác nhận thanh toán. Hãy tải lại trang để kiểm tra.</p>' : stripeStatus === "cancel" ? '<p class="wallet-stripe-status muted" role="status">Bạn đã hủy thanh toán Stripe.</p>' : ""}
     ${returnPost ? `<a href="#post/${encodeURIComponent(returnPost)}">Quay lại tác phẩm</a>` : ""}
@@ -216,28 +215,44 @@ export async function payoutsPage({ api, esc }, params, admin = false) {
 }
 
 const reportDate = new Intl.DateTimeFormat("vi-VN", {
-  dateStyle: "short", timeZone: "Asia/Ho_Chi_Minh",
+  dateStyle: "short",
+  timeZone: "Asia/Ho_Chi_Minh",
 });
 
 export function revenuePage(report, esc, postLink) {
   const { period, year, month, sort, q, summary } = report;
-  const options = (choices, selected) => choices.map(([value, label]) =>
-    `<option value="${value}"${value === selected ? " selected" : ""}>${label}</option>`).join("");
-  const periodLabel = period === "all" ? "Toàn thời gian" : period === "year"
-    ? `Năm ${year}` : `Tháng ${month}/${year}`;
+  const options = (choices, selected) =>
+    choices
+      .map(
+        ([value, label]) =>
+          `<option value="${value}"${value === selected ? " selected" : ""}>${label}</option>`,
+      )
+      .join("");
+  const periodLabel =
+    period === "all"
+      ? "Toàn thời gian"
+      : period === "year"
+        ? `Năm ${year}`
+        : `Tháng ${month}/${year}`;
   return `<section class="account-revenue" aria-labelledby="seller-sales-title">
     <div class="surface seller-sales-summary">
-      <div><h2 id="seller-sales-title">Doanh thu</h2><p class="muted">${periodLabel} · Đơn đã thanh toán</p></div>
+      <div><h2 id="seller-sales-title">Doanh thu</h2><p class="muted">${periodLabel} | Đơn đã thanh toán</p></div>
       <dl class="seller-sales-totals">
         <div><dt>Phần người bán cả kỳ sau phí</dt><dd>${money(summary.revenueVnd)}</dd></div>
         <div><dt>Lượt bán</dt><dd>${summary.paidCount.toLocaleString("vi-VN")}</dd></div>
       </dl>
       <form id="revenue-period" class="revenue-filters revenue-period" aria-label="Chọn kỳ báo cáo">
-      <label>Kỳ báo cáo<select name="period">${options([
-        ["month", "Theo tháng"], ["year", "Theo năm"], ["all", "Toàn thời gian"],
-      ], period)}</select></label>
+      <label>Kỳ báo cáo<select name="period">${options(
+        [
+          ["month", "Theo tháng"],
+          ["year", "Theo năm"],
+          ["all", "Toàn thời gian"],
+        ],
+        period,
+      )}</select></label>
       <label${period !== "month" ? " hidden" : ""}>Tháng<select name="month"${period !== "month" ? " disabled" : ""}>${options(
-        Array.from({ length: 12 }, (_, i) => [i + 1, `Tháng ${i + 1}`]), month,
+        Array.from({ length: 12 }, (_, i) => [i + 1, `Tháng ${i + 1}`]),
+        month,
       )}</select></label>
       <label${period === "all" ? " hidden" : ""}>Năm<input type="number" name="year" required value="${year}" min="1000" max="9998" inputmode="numeric"${period === "all" ? " disabled" : ""}></label>
       <button class="btn dark" type="submit">Áp dụng</button>
@@ -245,19 +260,32 @@ export function revenuePage(report, esc, postLink) {
     </div>
     <form id="revenue-filters" class="revenue-filters revenue-toolbar" role="search" aria-label="Tìm tác phẩm đã bán">
       <label class="revenue-search">Tìm tác phẩm<input type="search" name="q" maxlength="100" value="${esc(q)}" placeholder="Nhập tên ảnh hoặc video" aria-controls="revenue-results"></label>
-      <label>Sắp xếp<select name="sort">${options([
-        ["revenue-desc", "Doanh thu cao nhất"], ["revenue-asc", "Doanh thu thấp nhất"],
-        ["sold", "Bán nhiều nhất"], ["recent", "Bán gần đây nhất"],
-      ], sort)}</select></label>
+      <label>Sắp xếp<select name="sort">${options(
+        [
+          ["revenue-desc", "Doanh thu cao nhất"],
+          ["revenue-asc", "Doanh thu thấp nhất"],
+          ["sold", "Bán nhiều nhất"],
+          ["recent", "Bán gần đây nhất"],
+        ],
+        sort,
+      )}</select></label>
     </form>
     <p id="revenue-status" class="muted" role="status"></p>
     <div id="revenue-results">${revenueResults(report, esc, postLink)}</div>
   </section>`;
 }
 
-export function revenueResults({ period, year, month, sort, q, page, lastPage, posts }, esc, postLink) {
-  const pageLink = (target) => "#account/revenue?" + new URLSearchParams({ period, year, month, sort, q, page: target });
-  return `${posts.length ? `<div class="surface revenue-table-wrap">
+export function revenueResults(
+  { period, year, month, sort, q, page, lastPage, posts },
+  esc,
+  postLink,
+) {
+  const pageLink = (target) =>
+    "#account/revenue?" +
+    new URLSearchParams({ period, year, month, sort, q, page: target });
+  return `${
+    posts.length
+      ? `<div class="surface revenue-table-wrap">
       <table class="revenue-table" aria-label="Doanh thu theo tác phẩm">
         <thead><tr><th scope="col">Tác phẩm</th><th scope="col">Lượt bán</th>
           <th scope="col">Doanh thu</th><th scope="col" class="revenue-date">Bán gần nhất</th></tr></thead>
@@ -267,20 +295,28 @@ export function revenueResults({ period, year, month, sort, q, page, lastPage, p
             ${post.cover_id ? `<img src="${coverSource(post)}?thumbnail=1" alt="" loading="lazy">` : ""}
             ${post.cover_kind === "VIDEO" ? '<span class="revenue-video">Video</span>' : ""}
           </span>`;
-          const title = `<span class="revenue-work-title">${esc(post.title)}</span>`;
-          const work = post.canOpen ? `<a class="revenue-work" href="${postLink(post)}">${thumb}${title}</a>`
-            : `<span class="revenue-work">${thumb}${title}</span>`;
-          return `<tr><th scope="row">${work}<span class="revenue-mobile-date">Bán gần nhất ${latest}</span></th>
+            const title = `<span class="revenue-work-title">${esc(post.title)}</span>`;
+            const work = post.canOpen
+              ? `<a class="revenue-work" href="${postLink(post)}">${thumb}${title}</a>`
+              : `<span class="revenue-work">${thumb}${title}</span>`;
+            return `<tr><th scope="row">${work}<span class="revenue-mobile-date">Bán gần nhất ${latest}</span></th>
             <td>${post.paidCount.toLocaleString("vi-VN")}</td><td>${money(post.revenueVnd)}</td>
             <td class="revenue-date">${latest}</td></tr>`;
-        }).join("")}</tbody>
+          })
+          .join("")}</tbody>
       </table>
-    </div>` : `<p class="surface revenue-empty muted">${q ? "Không tìm thấy tác phẩm đã bán khớp tên trong kỳ này." : "Bạn chưa có giao dịch bán tác phẩm trong kỳ này."}</p>`}
-    ${lastPage > 1 ? `<nav class="revenue-pagination" aria-label="Trang báo cáo">
+    </div>`
+      : `<p class="surface revenue-empty muted">${q ? "Không tìm thấy tác phẩm đã bán khớp tên trong kỳ này." : "Bạn chưa có giao dịch bán tác phẩm trong kỳ này."}</p>`
+  }
+    ${
+      lastPage > 1
+        ? `<nav class="revenue-pagination" aria-label="Trang báo cáo">
       ${page > 1 ? `<a class="btn light" href="${esc(pageLink(page - 1))}">Trang trước</a>` : ""}
       <span>Trang ${page}/${lastPage}</span>
       ${page < lastPage ? `<a class="btn light" href="${esc(pageLink(page + 1))}">Trang sau</a>` : ""}
-    </nav>` : ""}`;
+    </nav>`
+        : ""
+    }`;
 }
 
 const downloadLabels = {

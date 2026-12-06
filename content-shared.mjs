@@ -104,7 +104,7 @@ export async function postMedia(post, caller) {
       }) => {
         const locked = !full && purpose !== "PROMO";
         const premium = Number(post.price_vnd) > 0 && purpose === "FULL";
-        const previewSource = previewAvailable && (locked || (premium && kind === "VIDEO")) ? "/api/demo/preview/" + id : null;
+        const previewSource = previewAvailable && premium ? "/api/demo/preview/" + id : null;
         return {
           id,
           filename,
@@ -114,7 +114,7 @@ export async function postMedia(post, caller) {
           premium,
           locked,
           originalAvailable,
-          previewUrl: locked ? previewSource : null,
+          previewUrl: previewSource,
           clipUrl: kind === "VIDEO" ? previewSource : null,
           url: originalAvailable && !locked ? mediaUrl(id) : null,
         };

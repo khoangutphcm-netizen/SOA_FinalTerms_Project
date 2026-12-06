@@ -3,7 +3,7 @@ import { bindHost, servicePort } from "./service-network.mjs";
 import { connect } from "./demo-accounts.mjs";
 import {
   changeWallet, debitWallet,
-  topUpLimits, topUpAmountMessage, validTopUpAmount, topUpWallet, walletSummary,
+  topUpLimits, topUpWallet, walletSummary,
 } from "./commerce-wallet.mjs";
 import { createCheckout, handleStripeWebhook } from "./commerce-stripe.mjs";
 import { deliverReceipt, listReceipts, retryReceipt } from "./commerce-receipts.mjs";
@@ -323,16 +323,6 @@ const server = createServer(async (req, res) => {
       const queued = await withCommerceDb((client) => retryReceipt(client, id, owner));
       if (!queued) throw problem(404, "Biên nhận không khả dụng để gửi lại.");
       return send(res, 200, { queued });
-    }
-    if (req.method === "POST" && pathname === "/wallet/top-up") {
-      const { buyerId, amount, requestId } = (await readBody(req)) ?? {};
-      if (typeof buyerId !== "string" || !uuid.test(buyerId) ||
-          typeof requestId !== "string" || !uuid.test(requestId) || !validTopUpAmount(amount)) {
-        throw problem(400, topUpAmountMessage);
-      }
-      return send(res, 200, await withCommerceDb((client) =>
-        topUpWallet(client, buyerId, amount, requestId),
-      ));
     }
     if (req.method === "POST" && pathname === "/test-purchase") {
       const { buyerId, postId, price, authorId, title } = (await readBody(req)) ?? {};

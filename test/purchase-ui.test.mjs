@@ -1,6 +1,7 @@
 import test from 'node:test';
 import assert from 'node:assert/strict';
 import { handlePurchase } from '../public/concept/purchase.js';
+import { galleryFrame } from '../public/concept/gallery.js';
 
 test('confirmed purchase refreshes the selected premium file', async () => {
   const previousWindow = globalThis.window;
@@ -32,4 +33,23 @@ test('checking a confirmed purchase does not create another order', async () => 
   }, control);
   assert.equal(requests,1);
   assert.equal(control.disabled,false);
+});
+
+test('gallery switches between a protected preview and an entitled original', () => {
+  const preview = '/api/demo/preview/file';
+  const original = '/api/demo/media/file';
+  const options = { esc: String, kindNames: { VIDEO: 'Video' } };
+  const file = { filename: 'clip.mp4', kind: 'VIDEO', premium: true, previewUrl: preview };
+  const locked = galleryFrame([{ ...file, locked: true }], 0, options);
+  assert.ok(locked.includes(`src="${preview}"`));
+  assert.ok(locked.includes('controlslist="nodownload"'));
+  assert.ok(locked.includes('class="media-loading" role="status"'));
+  assert.ok(!locked.includes('Tải bản gốc'));
+
+  const entitled = { ...file, url: original };
+  assert.ok(galleryFrame([entitled], 0, options).includes(`src="${original}"`));
+  const alternate = galleryFrame([entitled], 0, { ...options, showOriginal: false });
+  assert.ok(alternate.includes(`src="${preview}"`));
+  assert.ok(alternate.includes(`href="${original}"`));
+  assert.ok(!galleryFrame([{ ...file, previewUrl: null }], 0, options).includes('media-loading'));
 });

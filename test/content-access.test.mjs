@@ -70,3 +70,10 @@ test('Premium covers use the preview endpoint and remain selectable in upload', 
   assert.doesNotMatch(markup, /data-upload-premium="0"[^>]*disabled/);
   assert.match(markup, /Đại diện · Premium/);
 });
+
+test('wallets have no self-credit or user transfer endpoint', async () => {
+  const caller = { id: postId, role: 'USER' };
+  for (const action of ['top-up', 'transfer']) {
+    assert.equal((await request('/api/demo/wallet/' + action, 'POST', caller)).status, 404);
+  }
+});
