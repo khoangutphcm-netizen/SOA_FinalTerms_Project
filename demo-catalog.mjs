@@ -538,7 +538,15 @@ export async function handleCatalog(req, res, path, send, caller, readJson) {
         const filters = new URLSearchParams({ page: search.get("page") || "1" });
         const orderId = search.get("orderId")?.trim();
         if (orderId) filters.set("orderId", orderId);
-        return send(res, 200, await commerce("/admin/marketplace?" + filters));
+        const report = await commerce("/admin/marketplace?" + filters);
+        const ids = [...new Set(report.orders.flatMap(order => [order.buyer_id, order.seller_id]).filter(Boolean))];
+        const users = ids.length
+          ? await callService("IDENTITY", "names", { ids }, { timeoutMs: 3500 }).catch(() => [])
+          : [];
+        const names = new Map(users.map(user => [user.id, user.display_name]));
+        return send(res, 200, { ...report, orders: report.orders.map(order => ({
+          ...order, buyer_name: names.get(order.buyer_id), seller_name: names.get(order.seller_id),
+        })) });
       }
       if (req.method === "POST") {
         const { orderId, action, reason } = (await readJson(req)) ?? {};

@@ -39,7 +39,9 @@ async function marketplaceView({ api, esc, link }, params) {
       return `<li class="surface receipt-record">
         <div class="receipt-record-heading"><div><h3>${esc(order.post_title || "Đơn tác phẩm")}</h3>
         <p class="muted">${esc(order.payout_state === "PAID" ? "Đã chi trả demo" : order.state === "SETTLED" && order.wallet_credited ? "Đã chốt vào ví" : labels[order.state])} · ${esc(order.order_id)}</p></div><strong>${money(order.gross_vnd)}</strong></div>
-        <dl><dt>Phí sàn</dt><dd>${money(order.commission_vnd)} · Gồm ${money(order.tax_vnd)} thuế demo</dd>
+        <dl><dt>Người mua</dt><dd>${esc(order.buyer_name || "Không tìm thấy tên")}<br><small>${esc(order.buyer_id || "—")}</small></dd>
+        <dt>Người bán</dt><dd>${esc(order.seller_name || "Không tìm thấy tên")}<br><small>${esc(order.seller_id || "—")}</small></dd>
+        <dt>Phí sàn</dt><dd>${money(order.commission_vnd)} · Gồm ${money(order.tax_vnd)} thuế demo</dd>
         <dt>Phần người bán</dt><dd>${money(order.seller_vnd)}</dd>
         <dt>Kỳ đối soát từ</dt><dd>${joinedOn.format(new Date(order.release_at))}</dd></dl>
         <details><summary>Mã đối chiếu</summary><dl><dt>Người mua</dt><dd>${esc(order.buyer_id)}</dd>
