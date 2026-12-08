@@ -1678,6 +1678,20 @@ app.addEventListener("submit", async (event) => {
   event.preventDefault();
   const form = event.target,
     data = new FormData(form);
+  if (form.id === "platform-withdrawal") {
+    if (!window.confirm("Rút toàn bộ phí sàn trong môi trường demo?")) return;
+    const button = form.querySelector("button");
+    button.disabled = true;
+    form.dataset.requestId ||= crypto.randomUUID();
+    try {
+      await json("admin-platform-withdrawal", "POST", { requestId: form.dataset.requestId });
+      if (form.isConnected) render();
+    } catch (error) {
+      form.querySelector("[role=status]").textContent = error.message;
+      button.disabled = false;
+    }
+    return;
+  }
   if (form.id === "marketplace-search") {
     const orderId = String(data.get("orderId") || "").trim();
     go("admin/marketplace" + (orderId ? "?" + new URLSearchParams({ orderId }) : ""));

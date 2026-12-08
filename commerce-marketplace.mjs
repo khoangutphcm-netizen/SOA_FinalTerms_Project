@@ -69,7 +69,37 @@ export async function marketplaceReport(client, { offset = 0, orderId = null } =
       ORDER BY o.paid_at DESC,t.order_id DESC LIMIT 26 OFFSET $2`,
     [orderId, offset],
   );
-  return { summary, orders: orders.slice(0, 25), hasNext: orders.length > 25 };
+  const { rows: [funds] } = await client.query(
+    `SELECT COALESCE((SELECT sum(commission_vnd) FROM public.platform_treasury WHERE state<>'REFUNDED'),0)::text AS "totalVnd",
+            COALESCE((SELECT sum(amount_vnd) FROM public.platform_withdrawals),0)::text AS "withdrawnVnd"`,
+  );
+  return { summary, funds: { ...funds, balanceVnd: String(BigInt(funds.totalVnd) - BigInt(funds.withdrawnVnd)) },
+    orders: orders.slice(0, 25), hasNext: orders.length > 25 };
+}
+
+export async function withdrawPlatformFunds(client, { actorId, requestId }) {
+  await client.query("BEGIN");
+  try {
+    await client.query("SELECT pg_advisory_xact_lock(246810, 21)");
+    const { rows: [existing] } = await client.query(
+      "SELECT actor_id,amount_vnd FROM public.platform_withdrawals WHERE request_id=$1", [requestId]);
+    if (existing) {
+      if (existing.actor_id !== actorId) throw problem(409, "Mã yêu cầu đã được sử dụng.");
+      await client.query("COMMIT");
+      return { amountVnd: existing.amount_vnd, reused: true };
+    }
+    const { rows: [funds] } = await client.query(
+      `SELECT ((SELECT COALESCE(sum(commission_vnd),0) FROM public.platform_treasury WHERE state<>'REFUNDED')
+        - (SELECT COALESCE(sum(amount_vnd),0) FROM public.platform_withdrawals))::text AS balance`);
+    if (BigInt(funds.balance) <= 0n) throw problem(409, "Không có tiền phí sàn để rút.");
+    await client.query("INSERT INTO public.platform_withdrawals(request_id,actor_id,amount_vnd) VALUES($1,$2,$3)",
+      [requestId, actorId, funds.balance]);
+    await client.query("COMMIT");
+    return { amountVnd: funds.balance, reused: false };
+  } catch (error) {
+    await client.query("ROLLBACK").catch(() => {});
+    throw error;
+  }
 }
 
 const transitions = {
@@ -84,6 +114,7 @@ export async function changeMarketplaceOrder(client, { orderId, actorId, action,
   const [from, to] = transitions[action];
   await client.query("BEGIN");
   try {
+    if (action === "REFUND") await client.query("SELECT pg_advisory_xact_lock(246810, 21)");
     const { rows: [order] } = await client.query(
       `SELECT t.state,t.gross_vnd,t.seller_vnd,t.release_at<=now() AS due,o.buyer_id,o.seller_id,o.post_id
          FROM public.platform_treasury t JOIN public.orders o ON o.id=t.order_id

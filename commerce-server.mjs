@@ -7,7 +7,7 @@ import {
 } from "./commerce-wallet.mjs";
 import { createCheckout, handleStripeWebhook } from "./commerce-stripe.mjs";
 import { deliverReceipt, listReceipts, retryReceipt } from "./commerce-receipts.mjs";
-import { changeMarketplaceOrder, marketplaceReport, recordMarketplaceSplit, sellerSettlements } from "./commerce-marketplace.mjs";
+import { changeMarketplaceOrder, marketplaceReport, recordMarketplaceSplit, sellerSettlements, withdrawPlatformFunds } from "./commerce-marketplace.mjs";
 import { adminPayouts, sellerPayouts } from "./commerce-payouts.mjs";
 import { callService } from "./internal-services.mjs";
 import { createServiceMetrics } from "./grafana-prometheus/service-metrics.mjs";
@@ -278,6 +278,11 @@ const server = createServer(async (req, res) => {
     }
     if (req.method === "POST" && ["/payouts", "/admin/payouts"].includes(pathname))
       throw problem(410, "Tiền bán được cộng thẳng vào ví PCK khi chốt đối soát.");
+    if (req.method === "POST" && pathname === "/admin/platform-withdrawal") {
+      const { actorId, requestId } = (await readBody(req)) ?? {};
+      if (!uuid.test(actorId) || !uuid.test(requestId)) throw problem(400, "Yêu cầu rút không hợp lệ.");
+      return send(res, 200, await withCommerceDb(client => withdrawPlatformFunds(client, { actorId, requestId })));
+    }
     if (req.method === "POST" && pathname === "/admin/marketplace") {
       const { orderId, actorId, action, reason } = (await readBody(req)) ?? {};
       if (!uuid.test(orderId) || (!uuid.test(actorId) && !(action === "SETTLE" && actorId === null)) ||

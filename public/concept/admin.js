@@ -11,7 +11,7 @@ const amountLabel = (amount) => (amount == null ? "-" : money(amount));
 
 async function marketplaceView({ api, esc, link }, params) {
   const orderId = params.get("orderId") || "";
-  const { summary, orders, page, hasNext } = await api("admin-marketplace?" +
+  const { summary, funds, orders, page, hasNext } = await api("admin-marketplace?" +
     new URLSearchParams({ orderId, page: params.get("page") || "1" }));
   const labels = { HELD: "Chờ đối soát", DISPUTED: "Đang tranh chấp",
     SETTLED: "Đang chờ cộng vào ví", REFUNDED: "Đã hoàn ví" };
@@ -27,7 +27,13 @@ async function marketplaceView({ api, esc, link }, params) {
     ["Đã cộng vào ví người bán", summary.creditedVnd],
     ["Đã hoàn ví", summary.refundedVnd],
   ];
-  return `<div class="stats admin-overview-stats">${totals.map(([label, value]) =>
+  return `<section class="surface receipt-record"><h2>Quỹ phí sàn</h2>
+    <p>Tổng phí thu: <strong>${money(funds.totalVnd)}</strong></p>
+    <p>Đã rút giả: <strong>${money(funds.withdrawnVnd)}</strong></p>
+    <p>Còn lại: <strong>${money(funds.balanceVnd)}</strong></p>
+    ${BigInt(funds.balanceVnd) < 0n ? "<p>Số dư âm do hoàn đơn sau khi rút.</p>" : ""}
+    <form id="platform-withdrawal"><button class="btn dark" type="submit" ${BigInt(funds.balanceVnd) <= 0n ? "disabled" : ""}>Rút toàn bộ (demo)</button><p role="status"></p></form>
+    </section><div class="stats admin-overview-stats">${totals.map(([label, value]) =>
     `<div class="surface"><strong>${money(value)}</strong><span>${label}</span></div>`).join("")}</div>
     <form id="marketplace-search" class="surface receipt-search" role="search">
       <label>Mã đơn<input name="orderId" type="search" maxlength="36" value="${esc(orderId)}"></label>

@@ -532,6 +532,12 @@ export async function handleCatalog(req, res, path, send, caller, readJson) {
       requireAdmin();
       return send(res, 200, await adminDashboard());
     }
+    if (path === "/api/demo/admin-platform-withdrawal" && req.method === "POST") {
+      requireAdmin();
+      const { requestId } = (await readJson(req)) ?? {};
+      if (!uuid.test(requestId)) throw problem(400, "Mã yêu cầu không hợp lệ.");
+      return send(res, 200, await commerce("/admin/platform-withdrawal", { actorId: caller.id, requestId }));
+    }
     if (path === "/api/demo/admin-marketplace") {
       requireAdmin();
       if (req.method === "GET") {
