@@ -14,18 +14,17 @@ async function marketplaceView({ api, esc, link }, params) {
   const { summary, orders, page, hasNext } = await api("admin-marketplace?" +
     new URLSearchParams({ orderId, page: params.get("page") || "1" }));
   const labels = { HELD: "Chờ đối soát", DISPUTED: "Đang tranh chấp",
-    SETTLED: "Chờ chi trả", REFUNDED: "Đã hoàn ví" };
+    SETTLED: "Đang chờ cộng vào ví", REFUNDED: "Đã hoàn ví" };
   const states = { HOLD: "Giữ do tranh chấp", RESUME: "Đóng tranh chấp",
-    SETTLE: "Chốt đối soát", SETTLE_EARLY: "Duyệt chi trả sớm", REFUND: "Hoàn toàn bộ về ví" };
+    SETTLE: "Chốt và cộng vào ví", SETTLE_EARLY: "Cộng vào ví sớm", REFUND: "Hoàn toàn bộ về ví" };
   const pageUrl = (target) => "#admin/marketplace?" + new URLSearchParams({ orderId, page: target });
   const totals = [
     ["Tổng tiền mua sau hoàn", summary.grossVnd],
     ["Phí sàn sau thuế", summary.netFeeVnd],
     ["Thuế phí sàn demo", summary.taxVnd],
     ["Tiền bán chờ đối soát", summary.pendingVnd],
-    ["Sẵn sàng yêu cầu chi trả", summary.settledVnd],
-    ["Yêu cầu chi trả đang chờ", summary.requestedPayoutVnd],
-    ["Đã chi trả demo", summary.paidPayoutVnd],
+    ["Đang chờ cộng vào ví", summary.settledVnd],
+    ["Đã cộng vào ví người bán", summary.creditedVnd],
     ["Đã hoàn ví", summary.refundedVnd],
   ];
   return `<div class="stats admin-overview-stats">${totals.map(([label, value]) =>
@@ -36,10 +35,10 @@ async function marketplaceView({ api, esc, link }, params) {
     </form>
     ${orders.length ? `<ul class="receipt-list">${orders.map((order) => {
       const actions = { HELD: [order.due ? "SETTLE" : "SETTLE_EARLY","HOLD","REFUND"],
-        DISPUTED: ["RESUME","REFUND"], SETTLED: order.payout_state === "PAID" ? [] : ["REFUND"], REFUNDED: [] }[order.state];
+        DISPUTED: ["RESUME","REFUND"], SETTLED: order.wallet_credited || order.payout_state === "PAID" ? [] : ["SETTLE_EARLY","REFUND"], REFUNDED: [] }[order.state];
       return `<li class="surface receipt-record">
         <div class="receipt-record-heading"><div><h3>${esc(order.post_title || "Đơn tác phẩm")}</h3>
-        <p class="muted">${esc(order.payout_state === "PAID" ? "Đã chi trả demo" : labels[order.state])} · ${esc(order.order_id)}</p></div><strong>${money(order.gross_vnd)}</strong></div>
+        <p class="muted">${esc(order.payout_state === "PAID" ? "Đã chi trả demo" : order.state === "SETTLED" && order.wallet_credited ? "Đã chốt vào ví" : labels[order.state])} · ${esc(order.order_id)}</p></div><strong>${money(order.gross_vnd)}</strong></div>
         <dl><dt>Phí sàn</dt><dd>${money(order.commission_vnd)} · Gồm ${money(order.tax_vnd)} thuế demo</dd>
         <dt>Phần người bán</dt><dd>${money(order.seller_vnd)}</dd>
         <dt>Kỳ đối soát từ</dt><dd>${joinedOn.format(new Date(order.release_at))}</dd></dl>
@@ -266,7 +265,7 @@ export async function admin(
     ["accounts", "Tài khoản"],
     ["receipts", "Biên nhận"],
     ["marketplace", "Phí sàn và đối soát"],
-    ["payouts", "Chi trả"],
+    ["payouts", "Lịch sử chi trả cũ"],
     ["posts", "Tác phẩm"],
     ["genres", "Thể loại"],
     ["events", "Sự kiện"],

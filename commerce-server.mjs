@@ -8,7 +8,7 @@ import {
 import { createCheckout, handleStripeWebhook } from "./commerce-stripe.mjs";
 import { deliverReceipt, listReceipts, retryReceipt } from "./commerce-receipts.mjs";
 import { changeMarketplaceOrder, marketplaceReport, recordMarketplaceSplit, sellerSettlements } from "./commerce-marketplace.mjs";
-import { adminPayouts, decidePayout, requestPayout, sellerPayouts } from "./commerce-payouts.mjs";
+import { adminPayouts, sellerPayouts } from "./commerce-payouts.mjs";
 import { callService } from "./internal-services.mjs";
 import { createServiceMetrics } from "./grafana-prometheus/service-metrics.mjs";
 
@@ -191,7 +191,12 @@ const server = createServer(async (req, res) => {
         if (after && !uuid.test(after)) throw problem(400, "Mốc đối soát không hợp lệ.");
         return send(res, 200, await rows(
           `SELECT t.order_id,o.post_id FROM public.platform_treasury t JOIN public.orders o ON o.id=t.order_id
-            WHERE t.state='HELD' AND t.release_at<=now() AND ($1::uuid IS NULL OR t.order_id>$1)
+            WHERE ($1::uuid IS NULL OR t.order_id>$1) AND (
+              (t.state='HELD' AND t.release_at<=now()) OR
+              (t.state='SETTLED' AND t.seller_vnd>0
+                AND NOT EXISTS (SELECT 1 FROM public.wallet_entries w WHERE w.sale_order_id=t.order_id)
+                AND NOT EXISTS (SELECT 1 FROM public.seller_payouts p WHERE p.order_id=t.order_id AND p.state='PAID'))
+            )
             ORDER BY t.order_id LIMIT 25`, [after]));
       }
       if (pathname === "/admin/marketplace") {
@@ -271,20 +276,8 @@ const server = createServer(async (req, res) => {
         [sellerId, includeSeller, legacyPostIds, from, to],
       ));
     }
-    if (req.method === "POST" && pathname === "/payouts") {
-      const { orderId, sellerId } = (await readBody(req)) ?? {};
-      if (!uuid.test(orderId) || !uuid.test(sellerId))
-        throw problem(400, "Mã đơn hoặc người bán không hợp lệ.");
-      return send(res, 200, await withCommerceDb((client) => requestPayout(client, { orderId, sellerId })));
-    }
-    if (req.method === "POST" && pathname === "/admin/payouts") {
-      const { payoutId, actorId, action, reason } = (await readBody(req)) ?? {};
-      if (!uuid.test(payoutId) || !uuid.test(actorId) || !["APPROVE","REJECT"].includes(action) ||
-          typeof reason !== "string" || !reason.trim() || reason.length > 400)
-        throw problem(400, "Kiểm tra yêu cầu chi trả, thao tác và lý do.");
-      return send(res, 200, await withCommerceDb((client) =>
-        decidePayout(client, { payoutId, actorId, action, reason: reason.trim() })));
-    }
+    if (req.method === "POST" && ["/payouts", "/admin/payouts"].includes(pathname))
+      throw problem(410, "Tiền bán được cộng thẳng vào ví PCK khi chốt đối soát.");
     if (req.method === "POST" && pathname === "/admin/marketplace") {
       const { orderId, actorId, action, reason } = (await readBody(req)) ?? {};
       if (!uuid.test(orderId) || (!uuid.test(actorId) && !(action === "SETTLE" && actorId === null)) ||

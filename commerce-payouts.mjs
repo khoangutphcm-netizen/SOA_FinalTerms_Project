@@ -4,15 +4,14 @@ const pageSize = 25;
 export async function sellerPayouts(client, sellerId, page) {
   const { rows } = await client.query(
     `SELECT t.order_id,t.seller_vnd AS amount_vnd,o.post_id,o.paid_at,r.post_title,
-       COALESCE(p.state,'AVAILABLE') AS state,p.id,p.reference,p.requested_at,p.decided_at,p.reason,
-       t.state='SETTLED' AND (p.id IS NULL OR p.state='CANCELLED') AS can_request
+       COALESCE(p.state,'AVAILABLE') AS state,p.id,p.reference,p.requested_at,p.decided_at,p.reason
      FROM public.platform_treasury t JOIN public.orders o ON o.id=t.order_id
      LEFT JOIN public.receipts r ON r.order_id=t.order_id
      LEFT JOIN LATERAL (
        SELECT * FROM public.seller_payouts s WHERE s.order_id=t.order_id
        ORDER BY s.requested_at DESC,s.id DESC LIMIT 1
      ) p ON true
-     WHERE o.seller_id=$1 AND t.seller_vnd>0 AND (t.state='SETTLED' OR p.id IS NOT NULL)
+     WHERE o.seller_id=$1 AND t.seller_vnd>0 AND p.id IS NOT NULL
      ORDER BY COALESCE(p.requested_at,o.paid_at) DESC,t.order_id DESC LIMIT $2 OFFSET $3`,
     [sellerId, pageSize + 1, (page - 1) * pageSize],
   );

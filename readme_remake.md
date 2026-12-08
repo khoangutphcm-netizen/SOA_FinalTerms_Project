@@ -3,7 +3,7 @@
 ## Đã xong
 
 - **Mua bán và phí sàn.** Người mua thanh toán qua ví PCK. Commerce ghi đơn, quyền tải, phí sàn 20% và phần tiền bán theo từng đơn trên Neon. Thuế demo 10% được tính trong phần phí sàn.
-- **Đối soát và chi trả demo.** Tiền bán đủ điều kiện tự chuyển sang chờ chi trả khi đến kỳ. Admin có thể duyệt đối soát sớm. Người bán gửi yêu cầu chi trả và admin duyệt hoặc từ chối. Yêu cầu đã duyệt có mã đối chiếu và chỉ được ghi chi một lần.
+- **Đối soát tiền bán.** Khi đến kỳ hoặc được admin chốt sớm, tiền bán được cộng vào ví PCK đúng một lần. Doanh thu vẫn theo dõi riêng.
 - **Hoàn tiền.** Hoàn toàn bộ về ví người mua, thu hồi quyền tải và hủy yêu cầu chi trả đang chờ. Đơn đã chi trả cần xử lý thu hồi khoản chi trước khi hoàn.
 - **Biên nhận.** Khoản nạp và đơn mua thành công có biên nhận email. Người dùng tra cứu biên nhận của mình và admin tra cứu toàn bộ. Có trạng thái gửi và nút gửi lại khi gửi lỗi.
 - **Kho Đã mua.** Người mua tải được tệp đã lưu kể cả khi tác giả rút bài khỏi kho công khai. Tác phẩm bị gỡ do vi phạm tuân theo trạng thái kiểm duyệt.

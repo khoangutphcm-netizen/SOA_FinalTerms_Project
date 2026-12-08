@@ -160,11 +160,10 @@ export function walletPage(wallet, esc, returnPost, stripeStatus) {
     ${returnPost ? `<a href="#post/${encodeURIComponent(returnPost)}">Quay lại tác phẩm</a>` : ""}
   </div><div class="stats" aria-label="Đối soát tiền bán">
     <div class="surface"><strong>${money(wallet.pendingVnd ?? 0)}</strong><span>Tiền bán chờ đối soát</span></div>
-    <div class="surface"><strong>${money(wallet.settledVnd ?? 0)}</strong><span>Có thể yêu cầu chi trả</span></div>
-    <div class="surface"><strong>${money(wallet.requestedPayoutVnd ?? 0)}</strong><span>Đang chờ admin duyệt</span></div>
-    <div class="surface"><strong>${money(wallet.paidPayoutVnd ?? 0)}</strong><span>Đã chi trả demo</span></div>
+    <div class="surface"><strong>${money(wallet.settledVnd ?? 0)}</strong><span>Đang chờ cộng vào ví</span></div>
+    <div class="surface"><strong>${money(wallet.creditedVnd ?? 0)}</strong><span>Tiền bán đã cộng vào ví</span></div>
     ${wallet.nextReleaseAt ? `<div class="surface"><strong>${esc(date(wallet.nextReleaseAt))}</strong><span>Kỳ gần nhất có thể đối soát</span></div>` : ""}
-  </div><div class="button-row"><a class="btn light" href="#account/payouts">Chi trả tiền bán</a></div>
+  </div>
     <section class="surface wallet-history"><h2>Lịch sử giao dịch</h2>
     ${ledger ? `<ul>${ledger}</ul>` : '<p class="muted">Chưa có giao dịch số dư.</p>'}</section>`;
 }
@@ -192,19 +191,10 @@ export async function payoutsPage({ api, esc }, params, admin = false) {
     ${payout.reference ? `<dt>Mã chi trả demo</dt><dd>${esc(payout.reference)}</dd>` : ""}
     ${payout.requested_at ? `<dt>Ngày yêu cầu</dt><dd>${esc(date(payout.requested_at))}</dd>` : ""}
     ${payout.reason ? `<dt>Ghi chú xử lý</dt><dd>${esc(payout.reason)}</dd>` : ""}</dl>
-    ${admin && payout.state === "REQUESTED" ? `<form class="receipt-search" data-payout-decision="${esc(payout.id)}">
-      <label>Thao tác<select name="action"><option value="APPROVE">Duyệt chi trả demo</option>
-      <option value="REJECT">Từ chối yêu cầu</option></select></label>
-      <label>Lý do<input name="reason" maxlength="400" required></label>
-      <button class="btn dark" type="submit">Xác nhận</button><p role="status"></p>
-    </form>` : ""}
-    ${!admin && payout.can_request ? `<form data-payout-request="${esc(payout.order_id)}">
-      <button class="btn dark" type="submit">Yêu cầu chi trả</button><p role="status"></p>
-    </form>` : ""}
   </li>`).join("");
   const pageLink = (index) => `#${route}?page=${index}`;
   return `<section aria-label="Chi trả demo">
-    <p class="muted">Khoản chi được ghi nhận trong môi trường demo của PCK.</p>
+    <p class="muted">Lịch sử chi trả demo theo luồng cũ. Tiền bán hiện được cộng vào số dư khi chốt đối soát.</p>
     ${items ? `<ul class="receipt-list">${items}</ul>` : '<p class="muted">Chưa có khoản chi trả phù hợp.</p>'}
     ${page > 1 || hasNext ? `<nav class="admin-account-pager" aria-label="Trang chi trả">
       ${page > 1 ? `<a class="btn light" href="${pageLink(page - 1)}">Trang trước</a>` : ""}

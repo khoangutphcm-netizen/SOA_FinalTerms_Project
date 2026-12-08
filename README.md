@@ -8,7 +8,7 @@ PCK là một hệ thống cho phép người dùng khám phá ảnh, video, đ�
 - Tìm kiếm, lọc và xem trước tác phẩm; thích, bình luận, báo cáo và lưu Xem sau.
 - Tạo bộ sưu tập; đăng, chỉnh sửa và quản lý tác phẩm ảnh hoặc video.
 - Nạp ví qua Stripe Checkout test, mua bằng ví, xem và tải nội dung đã mua.
-- Commerce giữ phí sàn 20% và ghi phần người bán vào khoản chờ đối soát. Admin có thể đối soát sớm, hoàn tiền hoặc duyệt chi trả demo.
+- Commerce giữ phí sàn 20% và ghi phần người bán vào khoản chờ đối soát. Admin có thể đối soát sớm, hoàn tiền trước khi tiền bán vào ví.
 - Preview Premium có watermark PCK. Content kiểm tra SHA-256 và pHash khi phát hành, rồi kiểm tra quyền mua trước khi cấp bản gốc.
 - Quản trị tài khoản, ví demo, bài đăng, báo cáo, thể loại và sự kiện.
 - Thu thập metrics bằng Prometheus và hiển thị dashboard Grafana.
@@ -194,9 +194,7 @@ Khi tác giả bấm **Phát hành**, Content so SHA-256 của mọi tệp với
 
 Chạy `npm run migrate:marketplace` trước khi khởi động phiên bản có phí sàn. Luồng ví và Stripe hiện dùng tiền demo. Với đơn mới 100.000 ₫, Commerce giữ phí 20.000 ₫ và ghi 80.000 ₫ chờ trả người bán. Phí tối thiểu là 1 ₫ để ghi sổ theo đơn vị đồng. Thuế demo 10% được tính bên trong phí sàn, nên ví dụ này có 1.818 ₫ tiền thuế demo và 18.182 ₫ phí thuần. Tỷ lệ và số tiền được lưu theo từng đơn.
 
-**Quản trị → Phí sàn và đối soát** hiển thị từng đơn, phí thuần, thuế demo và tiền phải trả. Với đơn đủ ít nhất 14 ngày và đến kỳ cuối tháng theo giờ Việt Nam, Content tự kiểm tra mỗi 30 giây để chuyển khoản đủ điều kiện sang **Chờ chi trả**. Admin có thể duyệt sớm với lý do, giữ đơn do tranh chấp hoặc hoàn toàn bộ về ví. Đơn có tranh chấp hoặc tác phẩm đang kiểm duyệt cần được xử lý trước khi chuyển. Hoàn tiền giữ lịch sử đơn và thu lại quyền tải. **Tài khoản → Số dư** hiển thị riêng ví mua hàng, tiền bán chờ đối soát và tiền bán chờ chi trả.
-
-Chạy `npm run migrate:payouts` để mở bước chi trả demo. Người bán vào **Tài khoản → Chi trả** và gửi yêu cầu theo đơn đã đối soát. Admin mở **Quản trị → Chi trả** để duyệt hoặc từ chối kèm lý do. Yêu cầu được duyệt có mã chi trả demo và xuất hiện trong lịch sử của hai bên. Hoàn tiền trong lúc yêu cầu đang chờ sẽ hủy yêu cầu chi trả. Với đơn đã chi, xử lý thu hồi khoản chi trước khi hoàn cho người mua.
+**Quản trị → Phí sàn và đối soát** hiển thị phí thuần, thuế demo và phần người bán. Khi chốt đối soát sớm hoặc đến kỳ cuối tháng sau ít nhất 14 ngày, Commerce cộng tiền bán vào ví trong cùng giao dịch chốt đơn. Content tự kiểm tra mỗi 30 giây, kể cả các khoản đã chốt theo luồng cũ nhưng chưa được chi. Đơn có tranh chấp hoặc đang kiểm duyệt cần được xử lý trước. Khoản đã vào ví hoặc đã chi theo luồng cũ cần được thu hồi trước khi hoàn tiền cho người mua. Giữ migration 20 để đối chiếu lịch sử chi trả cũ.
 
 ### Nạp ví qua Stripe sandbox
 

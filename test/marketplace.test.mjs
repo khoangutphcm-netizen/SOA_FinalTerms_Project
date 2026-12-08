@@ -19,15 +19,22 @@ test("marketplace splits the purchase into seller payable, net fee and tax", asy
 function ledger(initialState, due) {
   let state = initialState;
   const statements = [];
+  let credit;
+  let sellerBalance = 50000;
   const client = { async query(sql, args) {
     statements.push(sql);
     if (sql.includes("FOR UPDATE OF t"))
-      return { rows: [{ state, due, buyer_id:"buyer", post_id:"post", gross_vnd:"100000" }] };
-    if (sql.includes("UPDATE public.wallets")) return { rows: [{ balance_vnd:"100000" }] };
+      return { rows: [{ state, due, buyer_id:"buyer", seller_id:"seller", post_id:"post", gross_vnd:"20000", seller_vnd:"16000" }] };
+    if (sql.includes("WHERE sale_order_id")) return { rows: credit ? [credit] : [] };
+    if (sql.includes("UPDATE public.wallets")) {
+      if (args[0] === "seller") sellerBalance += Number(args[1]);
+      return { rows: [{ balance_vnd: String(sellerBalance) }] };
+    }
+    if (sql.includes("'SALE_EARNING'")) credit = args;
     if (sql.includes("UPDATE public.platform_treasury")) state = args[1];
     return { rows: [] };
   }};
-  return { client, statements };
+  return { client, statements, credit: () => credit };
 }
 
 const input = { orderId:"order", actorId:"admin", reason:"Đối soát thử nghiệm" };
@@ -40,13 +47,23 @@ test("settlement blocks early and disputed orders", async () => {
 });
 
 test("admin approval advances a held order before its due date", async () => {
-  const { client, statements } = ledger("HELD", false);
+  const { client, statements, credit } = ledger("HELD", false);
   const early = { ...input, action:"SETTLE_EARLY" };
   assert.equal((await changeMarketplaceOrder(client, early)).state, "SETTLED");
   assert.equal((await changeMarketplaceOrder(client, early)).reused, true);
   assert.equal(statements.filter((sql) => sql.includes("UPDATE public.platform_treasury")).length, 1);
+  assert.deepEqual(credit(), ["seller", "16000", "66000", "order", "post"]);
+  await assert.rejects(changeMarketplaceOrder(client, { ...input, action:"REFUND" }), { status:409 });
   const disputed = ledger("DISPUTED", false);
   await assert.rejects(changeMarketplaceOrder(disputed.client, early), { status:409 });
+});
+
+test("previously settled orders are credited once on the next settlement pass", async () => {
+  const { client, credit } = ledger("SETTLED", false);
+  const settle = { ...input, action: "SETTLE", actorId: null };
+  assert.equal((await changeMarketplaceOrder(client, settle)).reused, false);
+  assert.deepEqual(credit(), ["seller", "16000", "66000", "order", "post"]);
+  assert.equal((await changeMarketplaceOrder(client, settle)).reused, true);
 });
 
 test("refund credits the buyer and revokes the entitlement once", async () => {

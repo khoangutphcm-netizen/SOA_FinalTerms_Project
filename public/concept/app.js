@@ -827,7 +827,7 @@ async function account(tab = "profile", query) {
     ["purchases", "Đã mua"],
     ["collections", "Bộ của tôi"],
     ["wallet", "Số dư"],
-    ["payouts", "Chi trả"],
+    ["payouts", "Lịch sử chi trả cũ"],
     ["receipts", "Biên nhận"],
     ["revenue", "Doanh thu"],
   ];
@@ -1681,23 +1681,6 @@ app.addEventListener("submit", async (event) => {
   if (form.id === "marketplace-search") {
     const orderId = String(data.get("orderId") || "").trim();
     go("admin/marketplace" + (orderId ? "?" + new URLSearchParams({ orderId }) : ""));
-    return;
-  }
-  if (form.dataset.payoutRequest || form.dataset.payoutDecision) {
-    const payoutId = form.dataset.payoutDecision;
-    const action = data.get("action");
-    if (action === "APPROVE" && !window.confirm("Xác nhận đã chi trả khoản demo này cho người bán?")) return;
-    const submit = form.querySelector("button");
-    submit.disabled = true;
-    try {
-      await json(payoutId ? "admin-payouts" : "payouts", "POST", payoutId
-        ? { payoutId, action, reason: data.get("reason") }
-        : { orderId: form.dataset.payoutRequest });
-      if (form.isConnected) render();
-    } catch (error) {
-      form.querySelector("[role=status]").textContent = error.message;
-      submit.disabled = false;
-    }
     return;
   }
   if (form.dataset.marketplaceOrder) {
