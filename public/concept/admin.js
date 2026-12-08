@@ -36,17 +36,18 @@ async function marketplaceView({ api, esc, link }, params) {
     ${orders.length ? `<ul class="receipt-list">${orders.map((order) => {
       const actions = { HELD: [order.due ? "SETTLE" : "SETTLE_EARLY","HOLD","REFUND"],
         DISPUTED: ["RESUME","REFUND"], SETTLED: order.wallet_credited || order.payout_state === "PAID" ? [] : ["SETTLE_EARLY","REFUND"], REFUNDED: [] }[order.state];
-      return `<li class="surface receipt-record">
+      return `<li class="surface receipt-record marketplace-record">
         <div class="receipt-record-heading"><div><h3>${esc(order.post_title || "Đơn tác phẩm")}</h3>
-        <p class="muted">${esc(order.payout_state === "PAID" ? "Đã chi trả demo" : order.state === "SETTLED" && order.wallet_credited ? "Đã chốt vào ví" : labels[order.state])} · ${esc(order.order_id)}</p></div><strong>${money(order.gross_vnd)}</strong></div>
-        <dl><dt>Người mua</dt><dd>${esc(order.buyer_name || "Không tìm thấy tên")}<br><small>${esc(order.buyer_id || "—")}</small></dd>
-        <dt>Người bán</dt><dd>${esc(order.seller_name || "Không tìm thấy tên")}<br><small>${esc(order.seller_id || "—")}</small></dd>
-        <dt>Phí sàn</dt><dd>${money(order.commission_vnd)} · Gồm ${money(order.tax_vnd)} thuế demo</dd>
-        <dt>Phần người bán</dt><dd>${money(order.seller_vnd)}</dd>
-        <dt>Kỳ đối soát từ</dt><dd>${joinedOn.format(new Date(order.release_at))}</dd></dl>
-        <details><summary>Mã đối chiếu</summary><dl><dt>Người mua</dt><dd>${esc(order.buyer_id)}</dd>
-          <dt>Người bán</dt><dd>${esc(order.seller_id)}</dd><dt>Tác phẩm</dt><dd>${esc(order.post_id)}</dd></dl></details>
-        ${actions.length ? `<form class="receipt-search" data-marketplace-order="${esc(order.order_id)}">
+        <p class="marketplace-status">${esc(order.payout_state === "PAID" ? "Đã chi demo" : order.state === "SETTLED" && order.wallet_credited ? "Đã vào ví" : labels[order.state])}</p></div><strong class="marketplace-total">${money(order.gross_vnd)}</strong></div>
+        <p class="marketplace-order-id">Mã đơn <span>${esc(order.order_id)}</span></p>
+        <dl class="marketplace-facts">
+          <div><dt>Người mua</dt><dd>${esc(order.buyer_name || order.buyer_id || "Không xác định")}</dd></div>
+          <div><dt>Người bán</dt><dd>${esc(order.seller_name || order.seller_id || "Không xác định")}</dd></div>
+          <div><dt>Phí sàn</dt><dd>${money(order.commission_vnd)} <small>(thuế demo ${money(order.tax_vnd)})</small></dd></div>
+          <div><dt>Người bán nhận</dt><dd>${money(order.seller_vnd)}</dd></div>
+          <div><dt>Ngày đối soát</dt><dd>${joinedOn.format(new Date(order.release_at))}</dd></div>
+        </dl>
+        ${actions.length ? `<form class="receipt-search marketplace-actions" data-marketplace-order="${esc(order.order_id)}">
           <label>Thao tác<select name="action">${actions.map(action => `<option value="${action}">${states[action]}</option>`).join("")}</select></label>
           <label>Lý do<input name="reason" required maxlength="400"></label>
           <button class="btn light" type="submit">Xác nhận</button><p role="status"></p>

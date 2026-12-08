@@ -3378,3 +3378,19 @@ dialog .accent {
     flex-direction: column;
   }
 }
+
+/* Phí sàn và đối soát */
+.marketplace-record { padding: 22px; }
+.marketplace-record .receipt-record-heading { align-items: flex-start; gap: 16px; }
+.marketplace-record h3 { font-size: 1.15rem; }
+.marketplace-status { display: inline-block; margin-top: 6px !important; color: var(--text-muted, #53665b); font-size: .9rem; font-weight: 600; }
+.marketplace-total { font-size: 1.25rem; white-space: nowrap; }
+.marketplace-order-id { margin: 12px 0 0 !important; font-size: .82rem; color: var(--text-muted, #53665b); overflow-wrap: anywhere; }
+.marketplace-order-id span { margin-left: 4px; }
+.marketplace-facts { display: grid; grid-template-columns: repeat(auto-fit, minmax(160px, 1fr)); gap: 16px 24px; padding: 18px 0; margin: 0 !important; }
+.marketplace-facts dt { font-size: .82rem; font-weight: 500; opacity: .72; margin-bottom: 4px; }
+.marketplace-facts dd { margin: 0; font-weight: 650; }
+.marketplace-facts dd small { display: block; margin-top: 3px; font-size: .8rem; font-weight: 400; opacity: .75; }
+.marketplace-actions { border-top: 1px solid var(--border, #dce3dc); padding: 16px 0 0; margin: 0; }
+.marketplace-actions label { flex: 1 1 180px; }
+@media (max-width: 600px) { .marketplace-record { padding: 16px; } .marketplace-facts { grid-template-columns: repeat(2, minmax(0, 1fr)); gap: 14px; } }
