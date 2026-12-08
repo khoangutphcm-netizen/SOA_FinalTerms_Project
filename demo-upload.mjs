@@ -3,6 +3,7 @@ import { connect } from "./demo-accounts.mjs";
 import { callService } from "./internal-services.mjs";
 import { createPreviewKey, isCurrentPreview, makePreview } from "./media-preview.mjs";
 import { originalExists, withDb } from "./content-shared.mjs";
+import { checkDraftUpload } from "./content-fingerprints.mjs";
 import { adminAccountMetrics } from "./content-admin.mjs";
 import { commerce } from "./commerce-client.mjs";
 import {
@@ -126,6 +127,7 @@ async function saveUpload(
       post = created;
     }
     await setPostGenre(client, post.id, genreId);
+    await checkDraftUpload(client, files, post.id);
     const assetIds = [];
     for (const [index, file] of files.entries()) {
       const purpose = price > 0 && !file.premium ? "PROMO" : "FULL";
@@ -226,7 +228,7 @@ async function authorSales(postIds) {
 
 export async function handleDemo(req, res, path, send) {
   const media =
-    /^\/api\/demo\/(media|preview|avatar)\//.test(path) && req.method === "GET";
+    /^\/api\/demo\/(media|preview|cover|avatar)\//.test(path) && req.method === "GET";
   if (!media && req.headers["x-pck-demo"] !== "1")
     return send(res, 403, { message: "Yêu cầu không hợp lệ." });
   const cookieName = "pck_demo";

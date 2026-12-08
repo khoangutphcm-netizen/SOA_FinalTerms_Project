@@ -59,7 +59,7 @@ async function publish(id, caller) {
         if (rows.some((file) => !file.available)) {
           throw problem(409, "Một hoặc nhiều tệp gốc hiện không khả dụng.");
         }
-        await checkPublication(client, id, caller.id);
+        await checkPublication(client, id);
         await client.query(
           "UPDATE public.posts SET status='PUBLISHED',published_at=now() WHERE id=$1",
           [id],

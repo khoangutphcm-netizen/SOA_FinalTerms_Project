@@ -188,7 +188,7 @@ Chạy `npm run migrate:purchase-archive` để tạo các bảng lưu trữ tro
 
 Chạy `npm run migrate:fingerprints` trên máy có cấu hình Content DB và FFmpeg trước khi khởi động phiên bản có kiểm tra repost. Lệnh tạo bảng dấu vân tay và lập chỉ mục cho các tệp đã phát hành. Có thể chạy lại để tiếp tục bổ sung phần còn thiếu.
 
-Khi tác giả bấm **Phát hành**, Content so SHA-256 của mọi tệp với tệp đã phát hành của tài khoản khác. Ảnh được so thêm bằng pHash 64 bit ở ngưỡng Hamming tối đa 8. Nếu phát hiện trùng, bài ở lại bản nháp và người dùng thấy tên tệp cần thay. Ảnh gần như đồng màu dùng kiểm tra SHA-256. Video hiện được kiểm tra trùng nguyên tệp.
+Khi lưu bản nháp, Content kiểm tra các tệp mới với kho đã phát hành, kể cả bài cũ của cùng tác giả. Khi phát hành, Content kiểm tra lại toàn bộ tệp để xử lý trường hợp có bài trùng vừa được đăng. Ảnh được so thêm bằng pHash 64 bit ở ngưỡng Hamming tối đa 8. Nếu phát hiện trùng, Content báo tên tệp cần thay và giữ nguyên trạng thái trước thao tác. Ảnh gần như đồng màu dùng kiểm tra SHA-256. Video hiện được kiểm tra trùng nguyên tệp.
 
 ### Phí sàn và đối soát
 

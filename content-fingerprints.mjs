@@ -1,3 +1,4 @@
+import { createHash } from "node:crypto";
 import { fingerprintPixels } from "./media-preview.mjs";
 import { problem } from "./content-shared.mjs";
 
@@ -50,7 +51,7 @@ export function storeFingerprint(client, { id, sha, phash }) {
   );
 }
 
-export async function checkPublication(client, postId, authorId) {
+export async function checkPublication(client, postId) {
   const { rows } = await client.query(
     `SELECT ${originalFields} ${originals} AND a.post_id=$1 ORDER BY a.position`,
     [postId],
@@ -61,6 +62,24 @@ export async function checkPublication(client, postId, authorId) {
   // Serialize only the comparison and publication so two authors cannot publish
   // the same file before either transaction's fingerprints become visible.
   await client.query("SELECT pg_advisory_xact_lock(246810, 18)");
+  await rejectDuplicates(client, candidates, postId, "Bài vẫn ở bản nháp.");
+  for (const asset of candidates) await storeFingerprint(client, asset);
+}
+
+export async function checkDraftUpload(client, files, postId) {
+  const candidates = [];
+  for (const file of files) {
+    if (file.id) continue;
+    candidates.push(await fingerprintAsset({
+      filename: file.name,
+      sha: createHash("sha256").update(file.bytes).digest(),
+      image: file.extension === "mp4" ? null : file.bytes,
+    }));
+  }
+  await rejectDuplicates(client, candidates, postId, "Chưa lưu thay đổi.");
+}
+
+async function rejectDuplicates(client, candidates, postId, statusMessage) {
   for (const asset of candidates) {
     const { rows: [match] } = await client.query(
       `SELECT p.id,p.status,fp.sha256=$1 AS exact,
@@ -68,19 +87,18 @@ export async function checkPublication(client, postId, authorId) {
          FROM public.asset_fingerprints fp
          JOIN public.assets a ON a.id=fp.asset_id
          JOIN public.posts p ON p.id=a.post_id
-        WHERE p.author_id<>$3 AND p.id<>$4 AND p.published_at IS NOT NULL
-          AND (fp.sha256=$1 OR bit_count(fp.phash64 # $2::bit(64))<=$5)
+        WHERE p.id<>$3 AND p.published_at IS NOT NULL
+          AND (fp.sha256=$1 OR bit_count(fp.phash64 # $2::bit(64))<=$4)
         ORDER BY exact DESC,distance ASC NULLS LAST,p.published_at,p.id LIMIT 1`,
-      [asset.sha, asset.phash, authorId, postId, maxDistance],
+      [asset.sha, asset.phash, postId, maxDistance],
     );
     if (match) {
       const reason = match.exact ? "trùng với một tệp đã phát hành" :
         `gần giống ảnh đã phát hành (chênh ${match.distance}/64 bit)`;
       const reference = match.status === "PUBLISHED" ? ` Mã bài đối chiếu: ${match.id}.` : "";
-      throw problem(409, `Tệp “${asset.filename}” ${reason}.${reference} Bài vẫn ở bản nháp. Hãy thay tệp hoặc liên hệ quản trị viên để kiểm tra.`);
+      throw problem(409, `Tệp “${asset.filename}” ${reason}.${reference} ${statusMessage} Hãy thay tệp hoặc liên hệ quản trị viên để kiểm tra.`);
     }
   }
-  for (const asset of candidates) await storeFingerprint(client, asset);
 }
 
 export async function indexPublishedFingerprints(client) {
