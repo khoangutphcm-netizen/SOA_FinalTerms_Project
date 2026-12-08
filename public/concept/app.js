@@ -163,7 +163,7 @@ function card(p, { quickSave = false, compact = false } = {}) {
       : types.map((k) => kindNames[k] || "Tệp");
   const cover =
     p.status === "PUBLISHED" ? coverSource(p) : "";
-  const video = cover && p.cover_kind === "VIDEO";
+  const video = cover && p.cover_kind === "VIDEO" && !p.cover_is_preview;
   const paid = Number(p.price_vnd) > 0;
   const metadata = [...kinds, ...(p.genres || [])].join(" | ");
   const showDetails = compact && Boolean(metadata || paid);
@@ -185,7 +185,7 @@ function card(p, { quickSave = false, compact = false } = {}) {
   <div class="visual real-cover">${
     video
       ? `<video src="${cover}" muted playsinline loop preload="metadata" aria-hidden="true"></video>`
-      : cover && p.cover_kind === "IMAGE"
+      : cover && (p.cover_kind === "IMAGE" || p.cover_is_preview)
         ? `<img src="${cover}" alt="" loading="lazy">`
         : "<span>Chưa có ảnh bìa</span>"
   }${

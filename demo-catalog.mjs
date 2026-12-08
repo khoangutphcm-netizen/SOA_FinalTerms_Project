@@ -402,7 +402,7 @@ async function managePost(id, caller, method, input) {
 export async function handleCatalog(req, res, path, send, caller, readJson) {
   const search = new URL(req.url, "http://localhost").searchParams;
   const match =
-    /^\/api\/demo\/(media|preview|catalog|publish|manage-post|test-purchase|purchase-status|admin-post|admin-genre|admin-report|admin-event)\/([^/]+)(?:\/(like|save|comments|report))?$/.exec(
+    /^\/api\/demo\/(media|preview|cover|catalog|publish|manage-post|test-purchase|purchase-status|admin-post|admin-genre|admin-report|admin-event)\/([^/]+)(?:\/(like|save|comments|report))?$/.exec(
       path,
     );
   const group = /^\/api\/demo\/(collections|events)(?:\/([^/]+))?$/.exec(path);
@@ -584,8 +584,8 @@ export async function handleCatalog(req, res, path, send, caller, readJson) {
     if (!match || !uuid.test(match[2]) || (match[3] && match[1] !== "catalog"))
       return send(res, 404, { message: "Không tìm thấy API." });
     const [, action, id, sub] = match;
-    if (["media", "preview"].includes(action) && req.method === "GET")
-      return await sendMedia(req, res, id, caller, action === "preview", search.get("thumbnail") === "1");
+    if (["media", "preview", "cover"].includes(action) && req.method === "GET")
+      return await sendMedia(req, res, id, caller, action === "preview", search.get("thumbnail") === "1", action === "cover");
     if (action === "catalog" && !sub && req.method === "GET")
       return send(res, 200, await detail(id, caller));
     if (sub) {

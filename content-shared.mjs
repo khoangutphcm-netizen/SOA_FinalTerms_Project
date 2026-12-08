@@ -122,11 +122,13 @@ export async function postMedia(post, caller) {
   );
 }
 
-export const coverColumns = `(
+export const coverIdSql = `(
   SELECT a.id FROM public.assets a JOIN public.asset_formats f ON f.id=a.format_id
   WHERE a.post_id=p.id AND a.status='READY' AND f.kind IN ('IMAGE','VIDEO') AND ${coverAvailable}
   ORDER BY a.position LIMIT 1
-) AS cover_id, ARRAY(
+)`;
+
+export const coverColumns = `${coverIdSql} AS cover_id, ARRAY(
   SELECT DISTINCT f.kind FROM public.assets a JOIN public.asset_formats f ON f.id=a.format_id
   WHERE a.post_id=p.id AND a.status='READY'
 ) AS kinds, ARRAY(

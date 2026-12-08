@@ -26,7 +26,7 @@ export async function groups(kind, groupId, caller) {
     SELECT cover.url FROM public.collection_items ci
     JOIN public.posts p ON p.id=ci.post_id AND p.status='PUBLISHED'
     JOIN LATERAL (
-      SELECT CASE WHEN p.price_vnd>0 AND a.purpose='FULL' THEN '/api/demo/preview/' ELSE '/api/demo/media/' END || a.id AS url
+      SELECT CASE WHEN p.price_vnd>0 AND a.purpose='FULL' THEN '/api/demo/cover/' ELSE '/api/demo/media/' END || a.id AS url
       FROM public.assets a
       JOIN public.asset_formats f ON f.id=a.format_id AND f.kind IN ('IMAGE','VIDEO')
       WHERE a.post_id=p.id AND a.status='READY' AND ${coverAvailable}

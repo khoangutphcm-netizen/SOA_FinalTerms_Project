@@ -88,14 +88,29 @@ test("Identity emails a receipt to the verified account address", async (t) => {
   t.mock.method(nodemailer, "createTransport", () => ({
     async sendMail(message) {
       assert.equal(message.to, "verified@example.test");
-      assert.match(message.subject, /mua tác phẩm/);
-      assert.ok(message.text.includes(receipt.order_id));
-      assert.ok(message.text.includes(receipt.post_title));
       assert.ok(message.messageId.includes(receipt.id));
+      assert.match(message.html, /<html lang="vi">/);
+      assert.match(message.html, /Chi tiết giao dịch/);
+      if (message.subject.includes("mua tác phẩm")) {
+        assert.ok(message.text.includes(receipt.order_id));
+        assert.ok(message.text.includes(receipt.post_title));
+        assert.ok(message.html.includes(receipt.order_id));
+        assert.ok(message.html.includes("&lt;img src=x&gt;"));
+        assert.ok(!message.html.includes("<img src=x>"));
+      } else {
+        assert.match(message.subject, /nạp ví/);
+        assert.match(message.html, /Stripe Sandbox/);
+        assert.match(message.html, /Mã giao dịch ví/);
+        assert.match(message.text, /Mã giao dịch ví/);
+      }
       return { accepted: [message.to] };
     },
     close() {},
   }));
-  assert.deepEqual(await sendReceiptEmail(query, receipt), { sent: true, email: "verified@example.test" });
+  const sent = { sent: true, email: "verified@example.test" };
+  assert.deepEqual(await sendReceiptEmail(query, { ...receipt, post_title: receipt.post_title + " <img src=x>" }), sent);
+  assert.deepEqual(await sendReceiptEmail(query, {
+    ...receipt, order_id: null, wallet_entry_id: receipt.order_id, provider: "STRIPE_TEST",
+  }), sent);
   assert.deepEqual(await sendReceiptEmail(async () => [], receipt), { sent: false });
 });

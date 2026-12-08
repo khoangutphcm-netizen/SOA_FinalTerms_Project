@@ -1,7 +1,7 @@
 import { randomBytes, randomUUID } from "node:crypto";
 import { connect } from "./demo-accounts.mjs";
 import { callService } from "./internal-services.mjs";
-import { createPreviewKey, isCurrentVideoPreview, makePreview } from "./media-preview.mjs";
+import { createPreviewKey, isCurrentPreview, makePreview } from "./media-preview.mjs";
 import { originalExists, withDb } from "./content-shared.mjs";
 import { adminAccountMetrics } from "./content-admin.mjs";
 import { commerce } from "./commerce-client.mjs";
@@ -139,7 +139,7 @@ async function saveUpload(
       let previewBytes;
       if (file.premium) {
         if (existing?.preview_present && existing.preview_start_seconds === start &&
-            (!video || isCurrentVideoPreview(existing.preview_key))) {
+            isCurrentPreview(existing.preview_key)) {
           preview = existing.preview_key;
         } else {
           const bytes = existing

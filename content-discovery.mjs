@@ -1,9 +1,10 @@
-import { createPreviewKey, isCurrentVideoPreview, makePreview, makeThumbnail } from "./media-preview.mjs";
+import { createPreviewKey, isCurrentPreview, makePreview, makeThumbnail } from "./media-preview.mjs";
 import { byteRange, rangeHeaders } from "./media-range.mjs";
 import {
   uuid,
   postFields,
   coverColumns,
+  coverIdSql,
   query,
   problem,
   postById,
@@ -64,13 +65,13 @@ export async function catalog(search, { authorId = null, limit = 25, start } = {
 
 const previewRepairs = new Map();
 
-async function regenerateVideoPreview(id, asset) {
+async function regeneratePreview(id, asset, video) {
   const [original] = await query("CONTENT",
     `SELECT body FROM public.asset_blobs
      WHERE asset_id=$1 AND variant='ORIGINAL' AND object_key=$2`,
     [id, asset.original_key]);
-  if (!original) throw problem(404, "Không tìm thấy video gốc để tạo bản xem trước.");
-  const body = await makePreview(original.body, true, asset.preview_start_seconds);
+  if (!original) throw problem(404, "Không tìm thấy tệp gốc để tạo bản xem trước.");
+  const body = await makePreview(original.body, video, asset.preview_start_seconds);
   const [preview] = await query("CONTENT",
     `WITH changed AS (
        UPDATE public.assets SET preview_key=$4
@@ -83,11 +84,12 @@ async function regenerateVideoPreview(id, asset) {
        FROM changed
       WHERE b.asset_id=changed.id AND b.variant='PREVIEW' AND b.object_key=$2
       RETURNING b.object_key,octet_length(b.body) AS size`,
-    [id, asset.object_key, asset.original_key, createPreviewKey(true), body, asset.preview_start_seconds]);
+    [id, asset.object_key, asset.original_key, createPreviewKey(video), body, asset.preview_start_seconds]);
   return preview;
 }
 
-export async function sendMedia(req, res, id, caller, preview = false, thumbnail = false) {
+export async function sendMedia(req, res, id, caller, preview = false, thumbnail = false, cover = false) {
+  thumbnail ||= cover;
   const variant = preview ? "PREVIEW" : "ORIGINAL";
   let [asset] = await query(
     "CONTENT",
@@ -97,30 +99,31 @@ export async function sendMedia(req, res, id, caller, preview = false, thumbnail
     FROM public.assets a JOIN public.asset_formats f ON f.id=a.format_id
     JOIN public.asset_blobs b ON b.asset_id=a.id AND b.variant=$2
       AND b.object_key=CASE WHEN $2='PREVIEW' THEN a.preview_key ELSE a.original_key END
-    WHERE a.id=$1 AND a.status='READY'`,
-    [id, variant, thumbnail],
+    WHERE a.id=$1 AND a.status='READY'
+      AND (NOT $4 OR a.id=(SELECT ${coverIdSql} FROM public.posts p WHERE p.id=a.post_id))`,
+    [id, variant, thumbnail, cover],
   );
   if (!asset) throw problem(404, "Tệp hiện không khả dụng.");
   const post = await postById(asset.post_id, caller);
   if (preview && (asset.purpose !== "FULL" || Number(post.price_vnd) <= 0))
     throw problem(404, "Không có bản xem trước.");
-  if (!preview && asset.purpose !== "PROMO" && !(await hasFull(post, caller)))
+  if (!preview && !cover && asset.purpose !== "PROMO" && !(await hasFull(post, caller)))
     throw problem(403, "Bạn chưa có quyền xem tệp.");
   const mime = preview && asset.mime_type !== "video/mp4" ? "image/jpeg" : asset.mime_type;
   if (!["image/jpeg", "image/png", "video/mp4"].includes(mime))
     throw problem(415, "Tệp không được hỗ trợ.");
 
-  if (preview && !thumbnail && mime === "video/mp4" && !isCurrentVideoPreview(asset.object_key)) {
+  if (preview && !isCurrentPreview(asset.object_key)) {
     const oldKey = asset.object_key;
     let repair = previewRepairs.get(oldKey);
     if (!repair) {
       if (previewRepairs.size >= 2) throw problem(503, "Đang tạo bản xem trước. Hãy thử lại.");
-      repair = regenerateVideoPreview(id, asset).finally(() => previewRepairs.delete(oldKey));
+      repair = regeneratePreview(id, asset, mime === "video/mp4").finally(() => previewRepairs.delete(oldKey));
       previewRepairs.set(oldKey, repair);
     }
     const current = await repair;
     if (!current) throw problem(409, "Bản xem trước vừa thay đổi. Hãy thử lại.");
-    asset = { ...asset, ...current };
+    asset = { ...asset, ...current, thumbnail: null };
   }
 
   const key = [id, variant, asset.object_key];

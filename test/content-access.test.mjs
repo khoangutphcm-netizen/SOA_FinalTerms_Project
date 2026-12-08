@@ -51,8 +51,8 @@ test('withdrawn purchases stay eligible for the library while takedowns block ac
   assert.ok(html.includes(`href="${url}" download="original.jpg"`));
 });
 
-test('Premium covers use the preview endpoint and remain selectable in upload', () => {
-  assert.equal(coverSource({ cover_id:postId, cover_is_preview:true }), "/api/demo/preview/" + postId);
+test('Premium covers use the thumbnail-only cover endpoint and remain selectable in upload', () => {
+  assert.equal(coverSource({ cover_id:postId, cover_is_preview:true }), "/api/demo/cover/" + postId);
   assert.equal(coverSource({ cover_id:postId, cover_is_preview:false }), "/api/demo/media/" + postId);
   const file = { file:{name:"cover.jpg",size:512}, preview:"blob:album", premium:true };
   const nodes = new Map();

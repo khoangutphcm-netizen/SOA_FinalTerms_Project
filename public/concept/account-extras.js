@@ -4,7 +4,7 @@ export const money = (value) =>
     : Number(value)
   ).toLocaleString("vi-VN") + " ₫";
 export const coverSource = (post) => post.cover_id
-  ? "/api/demo/" + (post.cover_is_preview ? "preview/" : "media/") + encodeURIComponent(post.cover_id)
+  ? "/api/demo/" + (post.cover_is_preview ? "cover/" : "media/") + encodeURIComponent(post.cover_id)
   : "";
 const date = (value) =>
   value

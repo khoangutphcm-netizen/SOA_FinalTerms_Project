@@ -11,10 +11,10 @@ const processError = (status, message) =>
   Object.assign(new Error(message), { status });
 
 const previewFrameRate = 24;
-const videoPreviewPrefix = "neon/preview-v2/";
-export const isCurrentVideoPreview = (key) => key?.startsWith(videoPreviewPrefix);
+const previewPrefix = "neon/preview-v3/";
+export const isCurrentPreview = (key) => key?.startsWith(previewPrefix);
 export const createPreviewKey = (video) =>
-  (video ? videoPreviewPrefix : "neon/") + randomUUID() + (video ? ".mp4" : ".jpg");
+  previewPrefix + randomUUID() + (video ? ".mp4" : ".jpg");
 
 async function transform(bytes, video, { start = 0, limitPreview, args, cwd, timeout, maxBuffer, maxPixels }) {
   // FFmpeg must be able to seek even if the MP4 index is at the end of the file.
@@ -112,9 +112,14 @@ export async function makePreview(bytes, video, start) {
   const font = process.env.PCK_PREVIEW_FONT_FILE || (windows ? "arial.ttf" : "DejaVuSans.ttf");
   if (!/^[\w.-]+$/.test(font)) throw processError(503, "Tên phông chữ tạo bản xem trước không hợp lệ.");
   const size = video ? 480 : 640;
-  const filter =
-    `scale='min(${size},iw)':'min(${size},ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1,` +
-    `drawtext=fontfile=${font}:text='PCK PREVIEW':fontsize=h/12:fontcolor=white:box=1:boxcolor=black@0.55:boxborderw=6:x=(w-tw)/2:y=(h-th)/2`;
+  const scale = `scale='min(${size},iw)':'min(${size},ih)':force_original_aspect_ratio=decrease:force_divisible_by=2,setsar=1`;
+  const rows = [[0.18, [0.16, 0.50, 0.84]], [0.39, [0.33, 0.67]],
+    [0.61, [0.16, 0.50, 0.84]], [0.82, [0.33, 0.67]]];
+  const watermarks = rows.flatMap(([y, columns]) => columns.map(x =>
+    `drawtext=fontfile=${font}:text=PCK:fontsize='max(2,min(w,h)/13)':` +
+    `fontcolor=white@0.42:borderw=1:bordercolor=black@0.28:x=w*${x}-tw/2:y=h*${y}-th/2`,
+  ));
+  const filter = [scale, ...watermarks].join(",");
   try {
     return await transform(bytes, video, {
       start, limitPreview: video, cwd, timeout: 20000, maxBuffer: 10 * 1024 * 1024,
