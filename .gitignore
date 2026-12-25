@@ -16,3 +16,4 @@ usecase-moi/
 presentation/PCK-Dac-ta-Use-Case.docx
 *.log
 /presentation/~$*.pptx
+/temp/
